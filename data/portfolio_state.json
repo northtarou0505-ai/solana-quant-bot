@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.3374,
+  "available_usdc": 6.7046,
   "daily_start_equity_usdc": 6.806507625000002,
   "current_date": "2026-11-28",
-  "consecutive_losses": 2,
-  "cooldown_until_ts": 1795727065.009392,
-  "total_trades": 18,
+  "consecutive_losses": 3,
+  "cooldown_until_ts": 1795906249.6843727,
+  "total_trades": 19,
   "winning_trades": 6,
-  "total_net_pnl_usdc": -0.0512,
-  "open_positions": {
-    "SOL": {
-      "symbol": "SOL",
-      "mint_address": "So11111111111111111111111111111111111111112",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 70.46,
-      "highest_price": 70.8215297450425,
-      "stop_loss_price": 69.57925,
-      "take_profit_price": 73.13748,
-      "invested_usdc": 6.4114,
-      "token_amount": 0.09087972963383482,
-      "opened_at": "2026-11-28 15:48:15",
-      "opened_at_ts": 1795880895.6095595,
-      "trailing_active": false
-    }
-  },
+  "total_net_pnl_usdc": -0.0954,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -259,6 +244,19 @@
       "closed_at": "2026-11-28 11:25:13",
       "max_favorable_pct": 0.46,
       "analysis_comment": "【停滞撤退分析】保有363分経過してもトレンドが発生せず（最大含み益 +0.46%）、資金効率を高めるため微損・建値付近(-0.92%)で資金を解放しました。"
+    },
+    {
+      "symbol": "SOL",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 70.46,
+      "exit_price": 70.15,
+      "invested_usdc": 6.4114,
+      "net_pnl_usdc": -0.0442,
+      "net_pnl_pct": -0.69,
+      "exit_reason": "⏱️ タイムストップ撤退 (保有6.0時間・モメンタム停滞 -0.44%)",
+      "closed_at": "2026-11-28 21:50:49",
+      "max_favorable_pct": 0.51,
+      "analysis_comment": "【停滞撤退分析】保有362分経過してもトレンドが発生せず（最大含み益 +0.51%）、資金効率を高めるため微損・建値付近(-0.69%)で資金を解放しました。"
     }
   ]
 }
