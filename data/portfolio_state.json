@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.3343,
+  "available_usdc": 6.5139,
   "daily_start_equity_usdc": 6.69663825,
   "current_date": "2026-11-29",
-  "consecutive_losses": 4,
-  "cooldown_until_ts": 1795932417.5868611,
-  "total_trades": 20,
+  "consecutive_losses": 5,
+  "cooldown_until_ts": 1795953293.2370262,
+  "total_trades": 21,
   "winning_trades": 6,
-  "total_net_pnl_usdc": -0.114,
-  "open_positions": {
-    "SOL": {
-      "symbol": "SOL",
-      "mint_address": "So11111111111111111111111111111111111111112",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 70.97,
-      "highest_price": 71.1562757572942,
-      "stop_loss_price": 70.082875,
-      "take_profit_price": 73.66686,
-      "invested_usdc": 6.3517,
-      "token_amount": 0.08938650662251657,
-      "opened_at": "2026-11-29 06:07:33",
-      "opened_at_ts": 1795932453.8394334,
-      "trailing_active": false
-    }
-  },
+  "total_net_pnl_usdc": -0.2861,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -285,6 +270,19 @@
       "closed_at": "2026-11-29 05:06:57",
       "max_favorable_pct": 0.49,
       "analysis_comment": "【停滞撤退分析】保有361分経過してもトレンドが発生せず（最大含み益 +0.49%）、資金効率を高めるため微損・建値付近(-0.29%)で資金を解放しました。"
+    },
+    {
+      "symbol": "SOL",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 70.97,
+      "exit_price": 69.22,
+      "invested_usdc": 6.3517,
+      "net_pnl_usdc": -0.1721,
+      "net_pnl_pct": -2.71,
+      "exit_reason": "🛡️ 損切りストップ発動 (-2.47% / SL=$70.0829)",
+      "closed_at": "2026-11-29 10:54:53",
+      "max_favorable_pct": 0.26,
+      "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.26% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-2.71%)により1,000円資金の致命傷を完全に防ぎました。"
     }
   ]
 }
