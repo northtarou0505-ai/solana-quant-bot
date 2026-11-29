@@ -15,14 +15,14 @@
       "mint_address": "So11111111111111111111111111111111111111112",
       "strategy_name": "Trend_Breakout_Follow",
       "entry_price": 70.49,
-      "highest_price": 70.79320348059508,
-      "stop_loss_price": 69.608875,
+      "highest_price": 71.96175312971249,
+      "stop_loss_price": 71.35007822810994,
       "take_profit_price": 73.16861999999999,
       "invested_usdc": 6.1882,
       "token_amount": 0.08767860334799264,
       "opened_at": "2026-11-29 12:12:23",
       "opened_at_ts": 1795954343.6521575,
-      "trailing_active": false
+      "trailing_active": true
     }
   },
   "trade_history": [
