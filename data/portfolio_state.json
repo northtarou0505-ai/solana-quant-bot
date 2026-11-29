@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.329,
+  "available_usdc": 6.6649,
   "daily_start_equity_usdc": 6.69663825,
   "current_date": "2026-11-29",
   "consecutive_losses": 0,
   "cooldown_until_ts": 1795953293.2370262,
-  "total_trades": 22,
-  "winning_trades": 7,
-  "total_net_pnl_usdc": -0.2192,
-  "open_positions": {
-    "JUP": {
-      "symbol": "JUP",
-      "mint_address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 0.2376,
-      "highest_price": 0.24376592188187624,
-      "stop_loss_price": 0.2416939115458803,
-      "take_profit_price": 0.2466288,
-      "invested_usdc": 6.2518,
-      "token_amount": 26.2793992003367,
-      "opened_at": "2026-11-29 13:37:39",
-      "opened_at_ts": 1795959459.5233686,
-      "trailing_active": true
-    }
-  },
+  "total_trades": 23,
+  "winning_trades": 8,
+  "total_net_pnl_usdc": -0.1351,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -311,6 +296,19 @@
       "closed_at": "2026-11-29 13:37:37",
       "max_favorable_pct": 2.23,
       "analysis_comment": "【勝因分析】一時 +2.23% まで上昇した後に反落しましたが、オート・トレーリングストップが機能して +1.08% の純利益を確実にロックできました。"
+    },
+    {
+      "symbol": "JUP",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 0.2376,
+      "exit_price": 0.2414,
+      "invested_usdc": 6.2518,
+      "net_pnl_usdc": 0.0841,
+      "net_pnl_pct": 1.35,
+      "exit_reason": "🔒 トレーリングストップ決済 (+1.60% / TrailSL=$0.2423)",
+      "closed_at": "2026-11-29 13:46:49",
+      "max_favorable_pct": 2.83,
+      "analysis_comment": "【勝因分析】一時 +2.83% まで上昇した後に反落しましたが、オート・トレーリングストップが機能して +1.35% の純利益を確実にロックできました。"
     }
   ]
 }
