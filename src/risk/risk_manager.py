@@ -250,17 +250,24 @@ class RiskAndPortfolioManager:
             pos.highest_price = observed_peak
             gain_from_entry_pct = ((observed_peak - pos.entry_price) / pos.entry_price) * 100.0
 
-            # Stage 1: 早期建値ロック（含み益が +1.1% に到達したら、損切りラインを「買値+0.25%」へ引き上げて負け転落を100%防ぐ）
+            # Stage 1: 早期建値＋純益ロック（含み益が +1.25% に到達したら、損切りラインを「買値+0.45%」へ引き上げて手数料控除後も確実に勝ちにする）
             if gain_from_entry_pct >= SETTINGS.breakeven_activation_pct:
                 breakeven_shield_sl = pos.entry_price * (1.0 + SETTINGS.breakeven_lock_pct / 100.0)
                 if breakeven_shield_sl > pos.stop_loss_price:
                     pos.stop_loss_price = breakeven_shield_sl
                     pos.trailing_active = True
 
-            # Stage 2: 本格トレーリング追従（含み益が +2.0% を超えたら、最高値から -0.85% 幅で利益を伸ばしながら追従ロック）
+            # Stage 1.5: 中間利益ロック（含み益が +1.65% に到達したら、損切りラインを「買値+0.85%」へ引き上げる）
+            if gain_from_entry_pct >= SETTINGS.mid_lock_activation_pct:
+                mid_shield_sl = pos.entry_price * (1.0 + SETTINGS.mid_lock_pct / 100.0)
+                if mid_shield_sl > pos.stop_loss_price:
+                    pos.stop_loss_price = mid_shield_sl
+                    pos.trailing_active = True
+
+            # Stage 2: 本格トレーリング追従（含み益が +2.10% を超えたら、最高値から -0.80% 幅で利益を伸ばしながら追従ロック）
             if gain_from_entry_pct >= SETTINGS.trailing_activation_pct:
                 new_trailing_sl = observed_peak * (1.0 - SETTINGS.trailing_distance_pct / 100.0)
-                breakeven_plus_fee = pos.entry_price * 1.003
+                breakeven_plus_fee = pos.entry_price * (1.0 + SETTINGS.mid_lock_pct / 100.0)
                 target_sl = max(new_trailing_sl, breakeven_plus_fee)
                 if target_sl > pos.stop_loss_price:
                     pos.stop_loss_price = target_sl
@@ -279,6 +286,12 @@ class RiskAndPortfolioManager:
 
         holding_hours = (time.time() - pos.opened_at_ts) / 3600.0
         pnl_pct = ((current_price - pos.entry_price) / pos.entry_price) * 100.0
+        mfe_pct = ((pos.highest_price - pos.entry_price) / pos.entry_price) * 100.0
+
+        # 早期タイムストップ: 2.5時間経過しても最大含み益が+0.65%未満で全く伸びず建値付近(-0.35%〜+0.20%)で停滞している場合
+        if holding_hours >= 2.5 and mfe_pct < 0.65 and -0.35 <= pnl_pct <= 0.20 and not pos.trailing_active:
+            return True, f"⏱️ 早期モメンタム失速撤退 (保有{holding_hours:.1f}時間・傷が浅いうちに資金解放 {pnl_pct:+.2f}%)"
+
         if holding_hours >= 6.0 and -0.8 <= pnl_pct <= 0.8 and not pos.trailing_active:
             return True, f"⏱️ タイムストップ撤退 (保有{holding_hours:.1f}時間・モメンタム停滞 {pnl_pct:+.2f}%)"
 
@@ -344,6 +357,9 @@ class RiskAndPortfolioManager:
         if net_pnl_usdc > 0:
             self.state.winning_trades += 1
             self.state.consecutive_losses = 0
+        elif net_pnl_pct >= -0.15:
+            # 実質建値撤退（手数料差分の-0.01%〜-0.15%以内）は引き分け扱いとし、連敗ペナルティに加算しない
+            pass
         else:
             self.state.consecutive_losses += 1
             if self.state.consecutive_losses >= SETTINGS.max_consecutive_losses:
@@ -382,7 +398,8 @@ class RiskAndPortfolioManager:
             return "📝 <b>【勝敗分析】</b>: まだ決済完了したトレードはありません。"
 
         wins = [t for t in history if t.net_pnl_usdc > 0]
-        losses = [t for t in history if t.net_pnl_usdc <= 0]
+        scratches = [t for t in history if t.net_pnl_usdc <= 0 and t.net_pnl_pct >= -0.15]
+        losses = [t for t in history if t.net_pnl_usdc <= 0 and t.net_pnl_pct < -0.15]
         avg_win_pct = (sum(t.net_pnl_pct for t in wins) / len(wins)) if wins else 0.0
         avg_loss_pct = (sum(t.net_pnl_pct for t in losses) / len(losses)) if losses else 0.0
 
@@ -394,11 +411,13 @@ class RiskAndPortfolioManager:
         sym_stats = []
         for sym, trades in by_symbol.items():
             w = sum(1 for t in trades if t.net_pnl_usdc > 0)
+            d = sum(1 for t in trades if t.net_pnl_usdc <= 0 and t.net_pnl_pct >= -0.15)
+            l = len(trades) - w - d
             pnl = sum(t.net_pnl_usdc for t in trades)
-            sym_stats.append(f"{sym}: {w}勝{len(trades)-w}敗(${pnl:+.2f})")
+            sym_stats.append(f"{sym}: {w}勝{l}敗{d}分(${pnl:+.2f})")
 
         last = history[-1]
-        icon = "🟢" if last.net_pnl_usdc > 0 else "🔴"
+        icon = "🟢" if last.net_pnl_usdc > 0 else ("⚪" if last.net_pnl_pct >= -0.15 else "🔴")
         last_analysis = (
             last.analysis_comment
             if last.analysis_comment
@@ -406,8 +425,8 @@ class RiskAndPortfolioManager:
         )
 
         return (
-            f"🧠 <b>【累積勝敗アナリシス】</b>\n"
-            f"・平均利益: <b>+{avg_win_pct:.2f}%</b> | 平均損失: <b>{avg_loss_pct:.2f}%</b>\n"
+            f"🧠 <b>【累積勝敗アナリシス (実質成績: {len(wins)}勝 {len(losses)}敗 {len(scratches)}建値分)】</b>\n"
+            f"・平均利益: <b>+{avg_win_pct:.2f}%</b> | 平均損失(建値除く): <b>{avg_loss_pct:.2f}%</b>\n"
             f"・銘柄別: {' / '.join(sym_stats)}\n"
             f"・直近決済({icon}{last.symbol} {last.net_pnl_pct:+.2f}%):\n"
             f"  <i>{last_analysis}</i>"

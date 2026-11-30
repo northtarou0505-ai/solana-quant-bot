@@ -399,7 +399,11 @@ class SolanaQuantBot:
 
         print("\n📈 【クオンツ指標・シグナル判定結果】")
         for symbol, snap in snapshots.items():
-            signal = self.signal_engine.evaluate_snapshot(snap, sol_1h_change_pct=sol_1h_change)
+            signal = self.signal_engine.evaluate_snapshot(
+                snap,
+                sol_1h_change_pct=sol_1h_change,
+                trade_history=self.risk_manager.state.trade_history,
+            )
             ind = signal.indicators
             if signal.action == "BUY":
                 status_icon = "🟢 鉄板BUY"
@@ -410,11 +414,20 @@ class SolanaQuantBot:
 
             print(
                 f"  [{symbol:<4}] {status_icon} | 価格: ${ind.current_price:<10.5f} | "
-                f"RSI(14): {ind.rsi_14:5.1f} | 出来高倍率: {ind.volume_ratio:4.2f}x | "
-                f"ATR: {ind.atr_pct:4.2f}% | {signal.reason}"
+                f"RSI(14): {ind.rsi_14:5.1f} | 出来高: {ind.volume_ratio:4.2f}x | "
+                f"MEXC_FR: {snap.mexc_funding_rate_pct:+.3f}% | {signal.reason}"
+            )
+            fr_tag = (
+                f"FR:{snap.mexc_funding_rate_pct:+.3f}%(🔥踏上)"
+                if snap.mexc_funding_rate_pct <= -0.005
+                else (
+                    f"FR:{snap.mexc_funding_rate_pct:+.3f}%(⚠️過熱)"
+                    if snap.mexc_funding_rate_pct >= 0.030
+                    else f"FR:{snap.mexc_funding_rate_pct:+.3f}%"
+                )
             )
             report_lines.append(
-                f"・<b>{symbol}</b>: ${ind.current_price:.4f} | RSI:{ind.rsi_14:.1f} | Vol:{ind.volume_ratio:.1f}x -> {status_icon}"
+                f"・<b>{symbol}</b>: ${ind.current_price:.4f} | RSI:{ind.rsi_14:.1f} | Vol:{ind.volume_ratio:.1f}x | {fr_tag} -> {status_icon}"
             )
             if symbol not in self.risk_manager.state.open_positions:
                 if signal.action == "BUY":

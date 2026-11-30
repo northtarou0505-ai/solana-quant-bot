@@ -198,7 +198,7 @@ def run_verification() -> None:
     assert "【勝因分析】" in closed.analysis_comment
     analytics_summary = rm.get_trade_analytics_summary()
     print(f"累積勝敗アナリシス出力:\n{analytics_summary}")
-    assert "【累積勝敗アナリシス】" in analytics_summary
+    assert "【累積勝敗アナリシス" in analytics_summary
     if os.path.exists(test_state_file):
         os.remove(test_state_file)
 
@@ -224,6 +224,27 @@ def run_verification() -> None:
         f"プラス材料={len(ask_signal.pros)}件 | 懸念材料={len(ask_signal.cons)}件"
     )
     assert ask_signal.action == "ASK" and len(ask_signal.pros) > 0 and len(ask_signal.cons) > 0
+
+    print("\n=== 3.6 MEXC 先物Funding Rate（ショート踏み上げ＆ロング過熱）判断材料の検証 ===")
+    mexc_squeeze_snap = MarketSnapshot(
+        symbol="RAY",
+        mint_address="4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+        pair_address="test_ray_pool",
+        price_usd=borderline_candles[-1].close,
+        liquidity_usd=3_000_000.0,
+        volume_24h_usd=15_000_000.0,
+        price_change_1h_pct=0.8,
+        price_change_24h_pct=2.1,
+        candles_5m=borderline_candles,
+        mexc_funding_rate_pct=-0.018,  # MEXC先物でショート過多（踏み上げ期待）
+        mexc_spot_price_usd=borderline_candles[-1].close * 1.003,
+        cex_dex_spread_pct=0.30,       # MEXC現物が+0.30%先行上昇
+    )
+    squeeze_sig = engine.evaluate_snapshot(mexc_squeeze_snap, sol_1h_change_pct=0.5)
+    print(f"MEXCショート踏み上げ加点後スコア: {ask_signal.confidence_score} -> {squeeze_sig.confidence_score}")
+    assert squeeze_sig.confidence_score > ask_signal.confidence_score
+    assert any("MEXC先物で空売り過多" in p for p in squeeze_sig.pros)
+    assert any("MEXC現物価格がDEXより" in p for p in squeeze_sig.pros)
 
     print("\n=== 4. solders 0.27+ VersionedTransaction 署名ロジックの検証 ===")
     kp = Keypair()

@@ -2,10 +2,17 @@
   "mode": "PAPER",
   "initial_usdc": 6.8,
   "available_usdc": 0.3352,
+<<<<<<< HEAD
   "daily_start_equity_usdc": 6.806507625000002,
   "current_date": "2026-11-28",
   "consecutive_losses": 3,
   "cooldown_until_ts": 1795906249.6843727,
+=======
+  "daily_start_equity_usdc": 6.69663825,
+  "current_date": "2026-11-29",
+  "consecutive_losses": 1,
+  "cooldown_until_ts": 0.0,
+>>>>>>> 4a923e3 (feat: V3.5 self-learning history penalty, 3-stage profit lock, and low-vol chop filter)
   "total_trades": 19,
   "winning_trades": 6,
   "total_net_pnl_usdc": -0.0954,
@@ -15,7 +22,11 @@
       "mint_address": "So11111111111111111111111111111111111111112",
       "strategy_name": "Trend_Breakout_Follow",
       "entry_price": 70.47,
+<<<<<<< HEAD
       "highest_price": 70.8125102178337,
+=======
+      "highest_price": 70.78679949937589,
+>>>>>>> 4a923e3 (feat: V3.5 self-learning history penalty, 3-stage profit lock, and low-vol chop filter)
       "stop_loss_price": 69.589125,
       "take_profit_price": 73.14786,
       "invested_usdc": 6.3694,

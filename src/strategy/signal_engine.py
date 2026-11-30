@@ -1,17 +1,20 @@
 """
-凄腕トレーダーのエントリー・エグジット判断を行う V3 レジーム適応型シグナルエンジン（100点完成版）。
+凄腕トレーダーのエントリー・エグジット判断を行う V3.5 自己学習＆レジーム適応型シグナルエンジン。
 
-【実トレード7戦の敗因解析から導入された3大進化】
-1. 相場レジーム（BULL上昇期 / RANGE揉み合い期 / BEAR下落調整期）の自動識別：
-   - 下落トレンド期(BEAR_DOWNTREND)での安易な逆張り早仕掛け（落ちるナイフ掴み）を自動ブロックし、
-     「二番底（安値切り上げ）＋セリングクライマックス出来高＋極限売られすぎ(RSI<=29)」が揃った大底のみ厳選エントリー。
-2. 対SOL 相対強度（Relative Strength）フィルター：
-   - 基軸通貨SOLよりモメンタムが弱い出遅れアルトコイン（RAY等）のダマシ・ブレイクアウト飛び乗りを防止。
-3. 3段階シグナル判定（"BUY": 76点以上即エントリー / "ASK": 60〜75点判断材料付きTelegram伺い / "HOLD": 見送り）。
+【実トレード19戦の検証から導入された4大改善】
+1. 順張り天井掴み防止（Anti-Exhaustion Filter）：
+   - JUP等で発生した「5分足急騰の天井（BB上限張り付き・RSI過熱）での飛び乗り即失速」を防ぐため、
+     RSI上限を64.5に厳格化し、BB上限付近での飛び乗りを制限（大口出来高2.0倍以上のみ許可）。
+2. ヨコヨコ閑散相場フィルター（Low-Volatility Chop Filter）：
+   - ボリンジャーバンド幅(bb_width_pct)が極端に狭い閑散相場でのエントリーをブロックし、6時間タイムストップ微損を防止。
+3. 銘柄×戦略の自己学習ペナルティ（Self-Learning History Filter）：
+   - 直近のトレード履歴から「特定の銘柄×戦略（例: JUPの順張り）」が2連敗している場合、
+     自動的に要求スコアを引き上げて同じ負けパターンの繰り返しを遮断する。
+4. 3段階シグナル判定（"BUY": 78点以上即エントリー / "ASK": 62〜77点判断材料付きTelegram伺い / "HOLD": 見送り）。
 """
 
 from dataclasses import dataclass, field
-from typing import List
+from typing import Any, List, Optional
 from config.settings import SETTINGS
 from src.data.market_data import MarketSnapshot
 from src.strategy.indicators import TechnicalIndicators, compute_all_indicators
@@ -38,13 +41,90 @@ class TradeSignal:
 
 
 class QuantSignalEngine:
-    """相場環境（レジーム）に応じて順張り・逆張りの基準を動的に切り替えるV3クオンツエンジン。"""
+    """相場環境（レジーム）と過去の銘柄別勝敗履歴から最適判断を下すV3.5クオンツエンジン。"""
+
+    def _calculate_history_penalty(
+        self, symbol: str, strategy_name: str, trade_history: Optional[List[Any]]
+    ) -> tuple[int, Optional[str]]:
+        """
+        過去のトレード履歴を分析し、同じ「銘柄×戦略」で直近連敗している場合は自己学習ペナルティを課す。
+        """
+        if not trade_history:
+            return 0, None
+
+        matching = [
+            t for t in trade_history
+            if getattr(t, "symbol", "") == symbol and getattr(t, "strategy_name", "") == strategy_name
+        ]
+        if len(matching) < 2:
+            return 0, None
+
+        last_two = matching[-2:]
+        if all(getattr(t, "net_pnl_pct", 0.0) < -0.20 for t in last_two):
+            losses_count = 0
+            for t in reversed(matching):
+                if getattr(t, "net_pnl_pct", 0.0) < -0.20:
+                    losses_count += 1
+                else:
+                    break
+            penalty = min(16, losses_count * 6)
+            msg = (
+                f"自己学習警戒: {symbol}×{strategy_name} は直近{losses_count}連敗中のため"
+                f"スコアを-{penalty}点厳格化（ダマシ連続回避）"
+            )
+            return penalty, msg
+        return 0, None
+
+    def _evaluate_mexc_factors(
+        self, snapshot: MarketSnapshot
+    ) -> tuple[int, List[str], List[str]]:
+        """
+        MEXCの先物資金調達率(Funding Rate)および現物価格とDEX価格の乖離から、
+        スコア加減点・プラス材料・懸念材料を抽出する。
+        """
+        score_delta = 0
+        pros: List[str] = []
+        cons: List[str] = []
+
+        fr = snapshot.mexc_funding_rate_pct
+        spread = snapshot.cex_dex_spread_pct
+
+        # 1. 先物Funding Rate（ロング・ショートの偏り）分析
+        if fr <= -0.005:
+            score_delta += 6
+            pros.append(
+                f"MEXC先物で空売り過多 (FR={fr:+.4f}%) → ショートカバー（踏み上げ急反発）の強い追い風"
+            )
+        elif fr >= 0.030:
+            score_delta -= 6
+            cons.append(
+                f"MEXC先物でロング過熱 (FR={fr:+.4f}%) → ロング清算による急な下ヒゲ反落リスクあり"
+            )
+        elif fr != 0.0:
+            pros.append(f"MEXC先物Funding Rateは中立安定圏 ({fr:+.4f}%) で過熱感なし")
+
+        # 2. MEXC現物 vs Solana DEX の先行価格差（リード・ラグ）分析
+        if spread >= 0.18:
+            score_delta += 4
+            pros.append(
+                f"MEXC現物価格がDEXより +{spread:.2f}% 先行して買われており、DEX側の追随上昇期待大"
+            )
+        elif spread <= -0.22:
+            score_delta -= 5
+            cons.append(
+                f"MEXC現物価格がDEXより {spread:+.2f}% 低く、中央集権取引所(CEX)側で先行売り圧力あり"
+            )
+
+        return score_delta, pros, cons
 
     def evaluate_snapshot(
-        self, snapshot: MarketSnapshot, sol_1h_change_pct: float = 0.0
+        self,
+        snapshot: MarketSnapshot,
+        sol_1h_change_pct: float = 0.0,
+        trade_history: Optional[List[Any]] = None,
     ) -> TradeSignal:
         """
-        市場スナップショットとSOL全体の地合い（相対強度）を分析し、
+        市場スナップショット・SOL地合い・過去の銘柄別勝敗履歴を分析し、
         鉄板の「BUY」、判断を仰ぐ微妙な「ASK」、見送りの「HOLD」を判断材料付きで返す。
         """
         ind = compute_all_indicators(snapshot.candles_5m, latest_spot_price=snapshot.price_usd)
@@ -56,7 +136,6 @@ class QuantSignalEngine:
         stop_loss_pct = min(raw_sl_pct, SETTINGS.max_stop_loss_pct)
         take_profit_pct = max(stop_loss_pct * 2.1, SETTINGS.min_take_profit_pct)
 
-        # 往復手数料・スリッページ（約0.25%）を差し引いた「実質リスクリワード比」
         fee_pct = SETTINGS.estimated_roundtrip_fee_pct
         net_profit_pct = max(take_profit_pct - fee_pct, 0.01)
         net_loss_pct = stop_loss_pct + fee_pct
@@ -65,11 +144,11 @@ class QuantSignalEngine:
         stop_loss_price = price * (1.0 - stop_loss_pct / 100.0)
         take_profit_price = price * (1.0 + take_profit_pct / 100.0)
 
-        # アルトコインの対SOL相対強度（Relative Strength）
         is_altcoin = snapshot.symbol != "SOL"
         relative_strength_1h = snapshot.price_change_1h_pct - sol_1h_change_pct if is_altcoin else 0.0
+        mexc_delta, mexc_pros, mexc_cons = self._evaluate_mexc_factors(snapshot)
 
-        # --- 全体地合い（マーケットレジーム）緊急防衛フィルター ---
+        # --- 1. 全体地合い（マーケットレジーム）緊急防衛フィルター ---
         if sol_1h_change_pct <= -4.5:
             return TradeSignal(
                 symbol=snapshot.symbol,
@@ -89,21 +168,53 @@ class QuantSignalEngine:
                 cons=[f"基軸通貨SOLが直近1時間で {sol_1h_change_pct:+.2f}% 急落しており市場全体がリスクオフ"],
             )
 
+        # --- 2. ヨコヨコ閑散相場（超低ボラティリティ）フィルター ---
+        # ボリンジャーバンド幅が 0.75% 未満かつ出来高が2倍未満の時は、値幅が出ずタイムストップ負けになるため見送る
+        if ind.bb_width_pct < 0.75 and ind.volume_ratio < 2.0:
+            return TradeSignal(
+                symbol=snapshot.symbol,
+                mint_address=snapshot.mint_address,
+                action="HOLD",
+                strategy_name="Low_Volatility_Filter",
+                confidence_score=30,
+                entry_price=price,
+                stop_loss_price=stop_loss_price,
+                take_profit_price=take_profit_price,
+                stop_loss_pct=stop_loss_pct,
+                take_profit_pct=take_profit_pct,
+                net_risk_reward_ratio=net_rr,
+                reason=f"閑散レンジ待機 (BB幅={ind.bb_width_pct:.2f}% と値動きが極小のため塩漬け防止見送り)",
+                indicators=ind,
+                pros=[],
+                cons=[f"ボリンジャーバンド幅が {ind.bb_width_pct:.2f}% と狭く、手数料負け・タイムストップになりやすい閑散相場"],
+            )
+
         # =====================================================================
-        # 戦略A: トレンドフォロー＆出来高ブレイクアウト（順張り）
+        # 戦略A: トレンドフォロー＆押し目ブレイクアウト（順張り・天井掴み防止強化版）
         # =====================================================================
         is_uptrend = (
             ind.ema_9 > ind.ema_21
             and ind.ema_21 >= (ind.ema_50 * 0.998)
-            and ind.ema_50_slope_pct >= -0.10
+            and ind.ema_50_slope_pct >= -0.05
         )
-        has_healthy_momentum = 48.0 <= ind.rsi_14 <= 68.5
-        has_volume_support = ind.volume_ratio >= 1.25
+        # アルトコイン(JUP等)の高値掴みを防ぐため、アルトのRSI上限を64.5に厳格化（基軸SOLは67.5まで許容）
+        rsi_upper_limit = 64.5 if is_altcoin else 67.5
+        has_healthy_momentum = 48.0 <= ind.rsi_14 <= rsi_upper_limit
+        has_volume_support = ind.volume_ratio >= 1.30
         is_above_fast_ema = price >= ind.ema_9 * 0.998
-        max_allowable_extension = ind.ema_9 * (1.0 + max(ind.atr_pct * 2.4, 1.8) / 100.0)
-        not_overextended = price <= max_allowable_extension and ind.close_position_in_range >= 0.50
-        # アルトコインの場合はSOLに対して大きく劣後していないこと（出遅れダマシ防止）
-        has_relative_strength = (not is_altcoin) or (relative_strength_1h >= -0.8)
+        max_allowable_extension = ind.ema_9 * (1.0 + max(ind.atr_pct * 2.0, 1.4) / 100.0)
+        # BB上限に張り付いた天井足での飛び乗りを禁止（ただし出来高2.0倍以上の強力ブレイクは許容）
+        not_at_bb_ceiling = (price <= ind.bb_upper * 0.998) or (ind.volume_ratio >= 2.0)
+        not_overextended = (
+            price <= max_allowable_extension
+            and ind.close_position_in_range >= 0.55
+            and not_at_bb_ceiling
+        )
+        has_relative_strength = (not is_altcoin) or (relative_strength_1h >= -0.5)
+
+        trend_penalty, trend_penalty_msg = self._calculate_history_penalty(
+            snapshot.symbol, "Trend_Breakout_Follow", trade_history
+        )
 
         if (
             is_uptrend
@@ -115,15 +226,18 @@ class QuantSignalEngine:
             and has_relative_strength
             and net_rr >= SETTINGS.min_risk_reward_ratio
         ):
-            score = 78
+            score = 78 - trend_penalty + mexc_delta
             pros = [
-                f"相場レジーム【{regime}】: EMA9>21>50の上昇トレンドかつ長期EMA傾き({ind.ema_50_slope_pct:+.2f}%)が堅調",
-                f"RSI(14)が {ind.rsi_14:.1f} と過熱感のない健全なモメンタム推進帯",
-                f"出来高が直近平均の {ind.volume_ratio:.2f}倍 に急増し大口買いの裏付けあり",
+                f"相場レジーム【{regime}】: EMA9>21>50の上昇配列かつ長期EMA傾き({ind.ema_50_slope_pct:+.2f}%)が堅調",
+                f"RSI(14)が {ind.rsi_14:.1f} と天井過熱前の伸びしろがある推進帯",
+                f"出来高が直近平均の {ind.volume_ratio:.2f}倍 に増加し実需買いの裏付けあり",
                 f"実質リスクリワード比 1 : {net_rr:.2f} (目標+{take_profit_pct:.1f}% / 損切-{stop_loss_pct:.1f}%)",
-            ]
+            ] + mexc_pros
+            cons = list(mexc_cons)
+            if trend_penalty_msg:
+                cons.append(trend_penalty_msg)
             if is_altcoin:
-                pros.append(f"対SOL相対強度(1h)が {relative_strength_1h:+.2f}% と強い主役銘柄")
+                pros.append(f"対SOL相対強度(1h)が {relative_strength_1h:+.2f}% と良好")
             if ind.volume_ratio >= 1.8:
                 score += 10
             if ind.ema_50_slope_pct >= 0.20:
@@ -132,10 +246,12 @@ class QuantSignalEngine:
                 score += 4
             score = min(score, 98)
 
+            # 自己学習ペナルティ適用後も78点以上なら自動BUY、62〜77点に下がった場合はTelegramでユーザー判断を仰ぐ(ASK)
+            action_type = "BUY" if score >= 78 else "ASK"
             return TradeSignal(
                 symbol=snapshot.symbol,
                 mint_address=snapshot.mint_address,
-                action="BUY",
+                action=action_type,
                 strategy_name="Trend_Breakout_Follow",
                 confidence_score=score,
                 entry_price=price,
@@ -146,17 +262,16 @@ class QuantSignalEngine:
                 net_risk_reward_ratio=net_rr,
                 reason=(
                     f"上昇トレンド順張り合致 (Regime={regime}, RSI={ind.rsi_14:.1f}, "
-                    f"出来高={ind.volume_ratio:.2f}x, 実質RR=1:{net_rr:.2f})"
+                    f"出来高={ind.volume_ratio:.2f}x, MEXC_FR={snapshot.mexc_funding_rate_pct:+.3f}%, スコア={score})"
                 ),
                 indicators=ind,
                 pros=pros,
-                cons=[],
+                cons=cons,
             )
 
         # =====================================================================
         # 戦略B: レジーム適応型・急落リバウンド（売られすぎからの平均回帰）
-        # ※実トレードの敗因だった「下落トレンド途中の早仕掛け」を防ぐため、
-        #   BEAR_DOWNTREND時は基準を大幅に厳格化（RSI<=29 + 出来高1.35x以上 + 二番底確認必須）
+        # ※実データで最も勝率・安定感が高かった主力戦略
         # =====================================================================
         not_crashing = snapshot.price_change_24h_pct > -18.0 and snapshot.price_change_1h_pct > -6.0
         has_strong_bounce_wick = (
@@ -165,8 +280,11 @@ class QuantSignalEngine:
             and ind.is_higher_low_or_reversal
         )
 
+        rev_penalty, rev_penalty_msg = self._calculate_history_penalty(
+            snapshot.symbol, "Oversold_Mean_Reversion", trade_history
+        )
+
         if regime == "BEAR_DOWNTREND":
-            # 下落トレンド期は「大底セリングクライマックス反転（RSI<=31 + BB下限タッチ + 出来高1.35x以上 + 二番底陽線）」のみ自動BUY許可
             qualifies_auto_reversion = (
                 ind.rsi_14 <= 31.0
                 and ind.touched_bb_lower
@@ -175,7 +293,6 @@ class QuantSignalEngine:
                 and not_crashing
             )
         else:
-            # 上昇期・レンジ期の押し目は標準の売られすぎ反発＋二番底確認で自動BUY許可
             qualifies_auto_reversion = (
                 (ind.rsi_14 <= 34.0 or (ind.rsi_14 <= 37.5 and ind.touched_bb_lower))
                 and ind.volume_ratio >= 1.15
@@ -184,24 +301,28 @@ class QuantSignalEngine:
             )
 
         if qualifies_auto_reversion and net_rr >= SETTINGS.min_risk_reward_ratio:
-            score = 78
+            score = 80 - rev_penalty + mexc_delta
             pros = [
                 f"相場レジーム【{regime}】に応じた厳格な底打ち条件をクリア (RSI={ind.rsi_14:.1f})",
                 f"二番底（安値切り上げ）または包み陽線を確認し、ローソク足上位({ind.close_position_in_range*100:.0f}%)で強く引け",
                 f"反発出来高倍率 {ind.volume_ratio:.2f}x により投げ売りの吸収を確認",
                 f"実質リスクリワード比 1 : {net_rr:.2f} (目標+{take_profit_pct:.1f}% / 損切-{stop_loss_pct:.1f}%)",
-            ]
-            if price <= ind.bb_lower * 1.002:
-                score += 8
+            ] + mexc_pros
+            cons = list(mexc_cons)
+            if rev_penalty_msg:
+                cons.append(rev_penalty_msg)
+            if ind.touched_bb_lower:
+                score += 6
                 pros.append(f"ボリンジャーバンド下限(${ind.bb_lower:.4f})到達からの平均回帰優位性あり")
             if ind.volume_ratio >= 1.6:
                 score += 6
             score = min(score, 96)
 
+            action_type = "BUY" if score >= 78 else "ASK"
             return TradeSignal(
                 symbol=snapshot.symbol,
                 mint_address=snapshot.mint_address,
-                action="BUY",
+                action=action_type,
                 strategy_name="Oversold_Mean_Reversion",
                 confidence_score=score,
                 entry_price=price,
@@ -212,46 +333,47 @@ class QuantSignalEngine:
                 net_risk_reward_ratio=net_rr,
                 reason=(
                     f"厳選リバウンド反発合致 (Regime={regime}, RSI={ind.rsi_14:.1f}, "
-                    f"二番底陽線, 出来高={ind.volume_ratio:.2f}x)"
+                    f"二番底陽線, 出来高={ind.volume_ratio:.2f}x, MEXC_FR={snapshot.mexc_funding_rate_pct:+.3f}%, スコア={score})"
                 ),
                 indicators=ind,
                 pros=pros,
-                cons=[],
+                cons=cons,
             )
 
         # =====================================================================
-        # ボーダーライン（微妙な局面：スコア60〜75点）の検出 -> ユーザーに判断を仰ぐ (ASK)
+        # ボーダーライン（微妙な局面：スコア62〜77点）の検出 -> ユーザーに判断を仰ぐ (ASK)
         # =====================================================================
-        # ケース1: 順張りトレンドだが、出来高不足 or 出遅れアルト or 押し目陰線
-        if (ind.ema_9 > ind.ema_21 and price >= ind.ema_21 and 46.0 <= ind.rsi_14 <= 74.0):
+        if ind.ema_9 > ind.ema_21 and price >= ind.ema_21 and 46.0 <= ind.rsi_14 <= 72.0:
             pros = [
                 f"短期トレンドは上昇配列 (EMA9=${ind.ema_9:.4f} > EMA21=${ind.ema_21:.4f})",
                 f"現在価格(${price:.4f})は中期サポートEMA21(${ind.ema_21:.4f})の上方を維持",
                 f"実質リスクリワード比 1 : {net_rr:.2f} (目標+{take_profit_pct:.1f}% / 損切-{stop_loss_pct:.1f}%)",
-            ]
-            cons = []
-            score = 66
-            if ind.volume_ratio < 1.25:
-                cons.append(f"出来高倍率が {ind.volume_ratio:.2f}x とブレイク基準(1.25x)より薄く、失速・ダマシの懸念あり")
+            ] + mexc_pros
+            cons = list(mexc_cons)
+            score = 66 - (trend_penalty // 2) + mexc_delta
+            if trend_penalty_msg:
+                cons.append(trend_penalty_msg)
+            if ind.volume_ratio < 1.30:
+                cons.append(f"出来高倍率が {ind.volume_ratio:.2f}x と順張り基準(1.30x)より薄く、高値失速・ダマシの懸念あり")
             else:
                 pros.append(f"出来高倍率は {ind.volume_ratio:.2f}x と十分")
                 score += 4
             if is_altcoin and not has_relative_strength:
                 cons.append(f"基軸SOLに対して1時間モメンタムが劣後({relative_strength_1h:+.2f}%)しており出遅れ感あり")
-            if ind.ema_50_slope_pct < -0.10:
+            if ind.ema_50_slope_pct < -0.05:
                 cons.append(f"上位足EMA50の傾きがまだ下向き({ind.ema_50_slope_pct:+.2f}%)で戻り売りに押される懸念")
-            if ind.rsi_14 > 68.5:
-                cons.append(f"RSI(14)が {ind.rsi_14:.1f} とやや過熱圏に近く、高値掴みリスクあり")
-            if not ind.is_bullish_candle or ind.close_position_in_range < 0.50:
+            if ind.rsi_14 > 64.5 or not not_at_bb_ceiling:
+                cons.append(f"RSI({ind.rsi_14:.1f})またはBB上限付近まで既に伸びており、天井掴みの警戒が必要")
+            if not ind.is_bullish_candle or ind.close_position_in_range < 0.55:
                 cons.append("直近足が陰線または上ヒゲが長く、買いの勢いがまだ未確定")
 
-            if cons and net_rr >= SETTINGS.min_risk_reward_ratio:
+            if cons and score >= 60 and net_rr >= SETTINGS.min_risk_reward_ratio:
                 return TradeSignal(
                     symbol=snapshot.symbol,
                     mint_address=snapshot.mint_address,
                     action="ASK",
                     strategy_name="Borderline_Trend_Setup",
-                    confidence_score=min(score, 74),
+                    confidence_score=min(score, 77),
                     entry_price=price,
                     stop_loss_price=stop_loss_price,
                     take_profit_price=take_profit_price,
@@ -260,21 +382,22 @@ class QuantSignalEngine:
                     net_risk_reward_ratio=net_rr,
                     reason=(
                         f"🤔 判断伺い: 上昇基調だが一部懸念あり "
-                        f"(Regime={regime}, RSI={ind.rsi_14:.1f}, Vol={ind.volume_ratio:.2f}x)"
+                        f"(Regime={regime}, RSI={ind.rsi_14:.1f}, Vol={ind.volume_ratio:.2f}x, MEXC_FR={snapshot.mexc_funding_rate_pct:+.3f}%)"
                     ),
                     indicators=ind,
                     pros=pros,
                     cons=cons,
                 )
 
-        # ケース2: 売られすぎ圏（RSI <= 39 または BB下限付近）だが、下落トレンド中または二番底未確定の微妙な局面
-        if (ind.rsi_14 <= 39.0 or price <= ind.bb_lower * 1.010) and not_crashing:
+        if (ind.rsi_14 <= 38.5 or ind.touched_bb_lower) and not_crashing:
             pros = [
                 f"短期オシレーターは売られすぎ水準に接近 (RSI={ind.rsi_14:.1f}, BB下限=${ind.bb_lower:.4f})",
                 f"反発すれば+{take_profit_pct:.1f}%を狙える安値エリア (実質RR 1 : {net_rr:.2f})",
-            ]
-            cons = []
-            score = 64
+            ] + mexc_pros
+            cons = list(mexc_cons)
+            score = 65 - (rev_penalty // 2) + mexc_delta
+            if rev_penalty_msg:
+                cons.append(rev_penalty_msg)
             if regime == "BEAR_DOWNTREND":
                 cons.append(
                     f"現在【下落トレンド期(EMA50傾き {ind.ema_50_slope_pct:+.2f}%)】のため、"
@@ -284,16 +407,16 @@ class QuantSignalEngine:
                 cons.append("まだ安値を切り下げている最中で、二番底（底固め）が確認できていない")
             if not ind.is_bullish_candle or ind.close_position_in_range < 0.55:
                 cons.append("力強い下ヒゲ反発陽線がまだ確定しておらず、売り圧力が残存")
-            if ind.volume_ratio < 1.25:
+            if ind.volume_ratio < 1.20:
                 cons.append(f"出来高倍率が {ind.volume_ratio:.2f}x と少なく、大口の買い支え（セリクラ）が未確認")
 
-            if cons and net_rr >= SETTINGS.min_risk_reward_ratio:
+            if cons and score >= 60 and net_rr >= SETTINGS.min_risk_reward_ratio:
                 return TradeSignal(
                     symbol=snapshot.symbol,
                     mint_address=snapshot.mint_address,
                     action="ASK",
                     strategy_name="Borderline_Dip_Rebound",
-                    confidence_score=min(score, 73),
+                    confidence_score=min(score, 76),
                     entry_price=price,
                     stop_loss_price=stop_loss_price,
                     take_profit_price=take_profit_price,
@@ -309,7 +432,6 @@ class QuantSignalEngine:
                     cons=cons,
                 )
 
-        # 条件未達の場合は見送り（HOLD）
         hold_reason = (
             f"優位性待機中 [{regime}] (Price=${price:.4f}, RSI={ind.rsi_14:.1f}, "
             f"Slope={ind.ema_50_slope_pct:+.2f}%, Vol={ind.volume_ratio:.2f}x)"

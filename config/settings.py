@@ -119,13 +119,16 @@ class TradingSettings:
     min_take_profit_pct: float = _env_float("MIN_TAKE_PROFIT_PCT", 3.8)
     min_risk_reward_ratio: float = _env_float("MIN_RISK_REWARD_RATIO", 1.6)
 
-    # トレーリングストップ設定（2段階スマート・プロフィットロック）
-    # Stage 1: 含み益が +1.1% に達したら即座にストップを「建値＋手数料(+0.25%)」へ引き上げ、負け転落を100%防ぐ
-    breakeven_activation_pct: float = _env_float("BREAKEVEN_ACTIVATION_PCT", 1.1)
-    breakeven_lock_pct: float = _env_float("BREAKEVEN_LOCK_PCT", 0.25)
-    # Stage 2: 含み益が +2.0% を超えたら最高値から -0.85% 幅で本格トレーリング追従する
-    trailing_activation_pct: float = _env_float("TRAILING_ACTIVATION_PCT", 2.0)
-    trailing_distance_pct: float = _env_float("TRAILING_DISTANCE_PCT", 0.85)
+    # トレーリングストップ設定（3段階スマート・プロフィットロック V3.5）
+    # Stage 1: 含み益が +1.25% に達したらストップを「買値+0.45%（手数料控除後+0.20%の純利益）」へ引き上げ、確実に勝ちトレード化する
+    breakeven_activation_pct: float = _env_float("BREAKEVEN_ACTIVATION_PCT", 1.25)
+    breakeven_lock_pct: float = _env_float("BREAKEVEN_LOCK_PCT", 0.45)
+    # Stage 1.5: 含み益が +1.65% に達したらストップを「買値+0.85%（純利益+0.60%）」へ引き上げ、+2%手前の失速でも利益を残す
+    mid_lock_activation_pct: float = _env_float("MID_LOCK_ACTIVATION_PCT", 1.65)
+    mid_lock_pct: float = _env_float("MID_LOCK_PCT", 0.85)
+    # Stage 2: 含み益が +2.10% を超えたら最高値から -0.80% 幅で本格トレーリング追従する
+    trailing_activation_pct: float = _env_float("TRAILING_ACTIVATION_PCT", 2.10)
+    trailing_distance_pct: float = _env_float("TRAILING_DISTANCE_PCT", 0.80)
 
     # --- サーキットブレーカー（退場防止装置） ---
     max_daily_drawdown_pct: float = _env_float("MAX_DAILY_DRAWDOWN_PCT", 5.0)

@@ -31,7 +31,7 @@ class Candle:
 
 @dataclass
 class MarketSnapshot:
-    """銘柄の現在価格・流動性・出来高・ローソク足群をまとめたスナップショット。"""
+    """銘柄の現在価格・流動性・出来高・ローソク足群・MEXC先物/現物補足データをまとめたスナップショット。"""
     symbol: str
     mint_address: str
     pair_address: str
@@ -41,6 +41,10 @@ class MarketSnapshot:
     price_change_1h_pct: float
     price_change_24h_pct: float
     candles_5m: List[Candle]
+    # MEXC CEX / Futures 補足インテリジェンス（APIキー不要で取得）
+    mexc_funding_rate_pct: float = 0.0  # 先物資金調達率(%) 例: -0.015%ならショート過多（踏み上げ期待）
+    mexc_spot_price_usd: float = 0.0    # MEXC現物価格(USDT)
+    cex_dex_spread_pct: float = 0.0     # MEXC価格とDEX価格の乖離率(%) (+ならMEXC先行高、-ならMEXC先行安)
 
 
 class SolanaMarketDataClient:
@@ -112,6 +116,9 @@ class SolanaMarketDataClient:
             print(f"【データ警告】{symbol} のローソク足データが不足しています（取得本数: {len(candles)}）。")
             return None
 
+        # 3. MEXC パブリックAPIから先物資金調達率(Funding Rate)と現物価格乖離を取得
+        mexc_fr_pct, mexc_spot_usd, cex_dex_spread_pct = self._fetch_mexc_intelligence(symbol, price_usd)
+
         return MarketSnapshot(
             symbol=symbol,
             mint_address=token_cfg.mint_address,
@@ -122,7 +129,58 @@ class SolanaMarketDataClient:
             price_change_1h_pct=price_change_1h_pct,
             price_change_24h_pct=price_change_24h_pct,
             candles_5m=candles,
+            mexc_funding_rate_pct=mexc_fr_pct,
+            mexc_spot_price_usd=mexc_spot_usd,
+            cex_dex_spread_pct=cex_dex_spread_pct,
         )
+
+    def _fetch_mexc_intelligence(self, symbol: str, dex_price_usd: float) -> tuple[float, float, float]:
+        """
+        MEXCの公式公開API（キー不要）から先物Funding Rate(%)と現物価格を取得し、DEX価格との先行乖離率を算出する。
+        取得失敗時もボットを止めず安全に (0.0, 0.0, 0.0) を返す。
+        """
+        funding_rate_pct = 0.0
+        mexc_spot_usd = 0.0
+        cex_dex_spread_pct = 0.0
+
+        # 1. MEXC 先物 Funding Rate の取得 (BONKは 1000BONK_USDT または BONK_USDT)
+        contract_candidates = [f"{symbol}_USDT"]
+        if symbol == "BONK":
+            contract_candidates = ["BONK_USDT", "1000BONK_USDT"]
+
+        for contract_sym in contract_candidates:
+            fr_url = f"https://contract.mexc.com/api/v1/contract/funding_rate/{contract_sym}"
+            try:
+                resp = self.session.get(fr_url, timeout=5)
+                if resp.status_code == 200:
+                    payload = resp.json()
+                    data = payload.get("data") or {}
+                    raw_fr = data.get("fundingRate")
+                    if raw_fr is not None:
+                        # MEXCのfundingRateは小数表記 (例: 0.0001 = 0.01%) のため100倍して%に変換
+                        funding_rate_pct = float(raw_fr) * 100.0
+                        break
+            except Exception:
+                pass
+
+        # 2. MEXC 現物価格の取得と CEX-DEX スプレッド(%)の計算
+        spot_url = f"https://api.mexc.com/api/v3/ticker/price?symbol={symbol}USDT"
+        try:
+            resp = self.session.get(spot_url, timeout=5)
+            if resp.status_code == 200:
+                data = resp.json()
+                raw_price = data.get("price")
+                if raw_price is not None:
+                    mexc_spot_usd = float(raw_price)
+                    if dex_price_usd > 0 and mexc_spot_usd > 0:
+                        cex_dex_spread_pct = ((mexc_spot_usd - dex_price_usd) / dex_price_usd) * 100.0
+                        # 異常値（別コントラクト等による±15%超の乖離）は無視する
+                        if abs(cex_dex_spread_pct) > 15.0:
+                            cex_dex_spread_pct = 0.0
+        except Exception:
+            pass
+
+        return round(funding_rate_pct, 4), mexc_spot_usd, round(cex_dex_spread_pct, 3)
 
     def _fetch_best_solana_pair(self, mint_address: str) -> Optional[dict]:
         """DexScreener APIを叩き、正規Quote通貨（USDC/USDT/WSOL）かつ流動性が最大のSolanaペア情報を返す。"""
