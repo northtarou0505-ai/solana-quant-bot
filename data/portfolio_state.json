@@ -1,7 +1,7 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 6.488,
+  "available_usdc": 0.3244,
   "daily_start_equity_usdc": 6.543420500000001,
   "current_date": "2026-11-30",
   "consecutive_losses": 2,
@@ -9,7 +9,22 @@
   "total_trades": 25,
   "winning_trades": 8,
   "total_net_pnl_usdc": -0.312,
-  "open_positions": {},
+  "open_positions": {
+    "RAY": {
+      "symbol": "RAY",
+      "mint_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 1.29,
+      "highest_price": 1.29,
+      "stop_loss_price": 1.273875,
+      "take_profit_price": 1.33902,
+      "invested_usdc": 6.1636,
+      "token_amount": 4.772012015503876,
+      "opened_at": "2026-11-30 02:35:31",
+      "opened_at_ts": 1796006131.3949292,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "RAY",
