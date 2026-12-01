@@ -131,12 +131,21 @@ class QuantSignalEngine:
         price = ind.current_price
         regime = ind.market_regime
 
-        # ATR（ボラティリティ）に基づいた動的な損切り幅・利確幅の算出
-        raw_sl_pct = max(ind.atr_pct * 2.2, 1.25)
-        stop_loss_pct = min(raw_sl_pct, SETTINGS.max_stop_loss_pct)
-        take_profit_pct = max(stop_loss_pct * 2.1, SETTINGS.min_take_profit_pct)
-
+        # ATR（ボラティリティ）と相場レジームに基づいた動的な損切り幅・利確幅の算出（V4）
+        # ボックスレンジ期は+2.2%〜+2.8%が天井になりやすいため、損切りを浅く(最大1.6%)・TPを現実的(+2.85%〜)に最適化
         fee_pct = SETTINGS.estimated_roundtrip_fee_pct
+        raw_sl_pct = max(ind.atr_pct * 2.2, 1.25)
+        if regime == "BULL_TREND":
+            stop_loss_pct = min(raw_sl_pct, SETTINGS.max_stop_loss_pct)
+            min_tp_target = SETTINGS.min_take_profit_pct
+        else:
+            stop_loss_pct = min(raw_sl_pct, SETTINGS.range_max_stop_loss_pct)
+            min_tp_target = SETTINGS.range_min_take_profit_pct
+
+        # 往復手数料控除後の実質RRが必ず min_risk_reward_ratio (1.6) 以上になる下限TPを算出
+        min_tp_for_rr = (stop_loss_pct + fee_pct) * SETTINGS.min_risk_reward_ratio + fee_pct
+        take_profit_pct = max(stop_loss_pct * 2.0, min_tp_target, min_tp_for_rr)
+
         net_profit_pct = max(take_profit_pct - fee_pct, 0.01)
         net_loss_pct = stop_loss_pct + fee_pct
         net_rr = net_profit_pct / net_loss_pct

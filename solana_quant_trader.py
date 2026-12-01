@@ -328,6 +328,72 @@ class SolanaQuantBot:
             send_telegram_alert(alert_msg)
             sync_portfolio_state_to_git()
 
+    def _close_position_and_notify(self, sym: str, cur_price: float, exit_reason: str) -> bool:
+        """保有ポジションを売却・記録し、勝因・敗因アナリシス付きでTelegram通知＆Git保存を行う。"""
+        pos = self.risk_manager.state.open_positions.get(sym)
+        if not pos:
+            return False
+
+        print(f"⚡ 【決済シグナル発動】{sym}: {exit_reason}")
+        returned_usdc = self.executor.execute_sell_to_usdc(sym, pos.token_amount, cur_price)
+        if returned_usdc is None:
+            return False
+
+        closed = self.risk_manager.record_close_position(sym, cur_price, returned_usdc, exit_reason)
+        if not closed:
+            return False
+
+        result_badge = (
+            "🎉 勝ちトレード"
+            if closed.net_pnl_usdc > 0
+            else ("⚪ 建値撤退" if closed.net_pnl_pct >= -0.15 else "🛡️ 損切り・撤退トレード")
+        )
+        msg = (
+            f"✅ <b>【ポジション決済完了 ({self.mode}) - {result_badge}】</b>\n"
+            f"銘柄: <b>{closed.symbol}</b> ({closed.strategy_name})\n"
+            f"価格: ${closed.entry_price:.5f} -> ${closed.exit_price:.5f} (最大含み益: +{closed.max_favorable_pct:.2f}%)\n"
+            f"理由: {closed.exit_reason}\n"
+            f"純損益: <b>${closed.net_pnl_usdc:+.4f} USDC ({closed.net_pnl_pct:+.2f}%)</b>\n\n"
+            f"🧠 <b>{closed.analysis_comment}</b>\n\n"
+            f"{self.risk_manager.get_trade_analytics_summary()}"
+        )
+        print(
+            f"💰 【決済確定】{closed.symbol} 純損益: "
+            f"${closed.net_pnl_usdc:+.4f} USDC ({closed.net_pnl_pct:+.2f}%)\n"
+            f"   └ {closed.analysis_comment}"
+        )
+        send_telegram_alert(msg)
+        sync_portfolio_state_to_git()
+        return True
+
+    def check_open_positions_fast(self) -> bool:
+        """
+        ポジション保有中専用の45秒高速監視。
+        DexScreenerの最新スポット価格のみを軽量取得し、急落によるSL貫通や利益ロック取りこぼしを最小化する。
+        決済が発生した場合は True を返す。
+        """
+        open_symbols = list(self.risk_manager.state.open_positions.keys())
+        if not open_symbols:
+            return False
+
+        any_closed = False
+        for sym in open_symbols:
+            cur_price = self.market_client.fetch_spot_price_fast(sym)
+            if not cur_price:
+                continue
+
+            pos = self.risk_manager.state.open_positions[sym]
+            pnl_pct = ((cur_price - pos.entry_price) / pos.entry_price) * 100.0
+            should_exit, exit_reason = self.risk_manager.check_exit_conditions(sym, cur_price)
+            print(
+                f"⚡ [{datetime.now().strftime('%H:%M:%S')}] 【45秒高速監視】{sym}: "
+                f"${cur_price:.5f} ({pnl_pct:+.2f}%) | SL=${pos.stop_loss_price:.5f} | TP=${pos.take_profit_price:.5f}"
+            )
+            if should_exit:
+                if self._close_position_and_notify(sym, cur_price, exit_reason):
+                    any_closed = True
+        return any_closed
+
     def run_single_cycle(self, force_telegram_report: bool = False) -> None:
         """
         全監視銘柄（SOL, JUP, RAY, BONK）の最新データを取得し、
@@ -366,30 +432,7 @@ class SolanaQuantBot:
                 sym, cur_price, recent_high_since_open=recent_high
             )
             if should_exit:
-                print(f"⚡ 【決済シグナル発動】{sym}: {exit_reason}")
-                returned_usdc = self.executor.execute_sell_to_usdc(sym, pos.token_amount, cur_price)
-                if returned_usdc is not None:
-                    closed = self.risk_manager.record_close_position(
-                        sym, cur_price, returned_usdc, exit_reason
-                    )
-                    if closed:
-                        result_badge = "🎉 勝ちトレード" if closed.net_pnl_usdc > 0 else "🛡️ 損切り・撤退トレード"
-                        msg = (
-                            f"✅ <b>【ポジション決済完了 ({self.mode}) - {result_badge}】</b>\n"
-                            f"銘柄: <b>{closed.symbol}</b> ({closed.strategy_name})\n"
-                            f"価格: ${closed.entry_price:.5f} -> ${closed.exit_price:.5f} (最大含み益: +{closed.max_favorable_pct:.2f}%)\n"
-                            f"理由: {closed.exit_reason}\n"
-                            f"純損益: <b>${closed.net_pnl_usdc:+.4f} USDC ({closed.net_pnl_pct:+.2f}%)</b>\n\n"
-                            f"🧠 <b>{closed.analysis_comment}</b>\n\n"
-                            f"{self.risk_manager.get_trade_analytics_summary()}"
-                        )
-                        print(
-                            f"💰 【決済確定】{closed.symbol} 純損益: "
-                            f"${closed.net_pnl_usdc:+.4f} USDC ({closed.net_pnl_pct:+.2f}%)\n"
-                            f"   └ {closed.analysis_comment}"
-                        )
-                        send_telegram_alert(msg)
-                        sync_portfolio_state_to_git()
+                self._close_position_and_notify(sym, cur_price, exit_reason)
 
         # 2. 各銘柄のテクニカル指標とシグナルを評価・一覧表示
         sol_1h_change = snapshots["SOL"].price_change_1h_pct if "SOL" in snapshots else 0.0
@@ -498,39 +541,65 @@ class SolanaQuantBot:
     def run_cloud_session(
         self,
         duration_minutes: int = 210,
-        scan_interval_sec: int = 180,
+        scan_interval_sec: int = SETTINGS.cloud_idle_scan_seconds,
         notify_interval_min: int = 30,
     ) -> None:
         """
-        GitHub Actionsの無料実行枠（最大6時間）をフル活用し、1回の起動で数時間連続して監視を続けるモード。
+        GitHub Actionsの無料実行枠（最大6時間）をフル活用し、1回の起動で数時間連続して監視を続けるモード（V4）。
+        - 待機中（ポジションなし）: 180秒（3分）おきに全4銘柄をフルスキャン
+        - ポジション保有中: 45秒おきに高速スポット価格監視へ自動切替し、ストップ貫通や利益取りこぼしを防止
         """
+        holding_interval_sec = SETTINGS.cloud_holding_scan_seconds
         print(
-            f"☁️ 【クラウド連続稼働セッション開始】 稼働時間: {duration_minutes}分 | "
-            f"スキャン間隔: {scan_interval_sec}秒 | Telegram定期レポート間隔: {notify_interval_min}分"
+            f"☁️ 【クラウド連続稼働セッション開始 (V4)】 稼働時間: {duration_minutes}分 | "
+            f"待機スキャン: {scan_interval_sec}秒 / 保有中高速監視: {holding_interval_sec}秒 | "
+            f"Telegram定期レポート: {notify_interval_min}分おき"
         )
         start_ts = time.time()
         end_ts = start_ts + (duration_minutes * 60)
         last_notify_ts = 0.0
+        last_full_scan_ts = 0.0
         notify_interval_sec = notify_interval_min * 60
 
         cycle_count = 0
         while time.time() < end_ts:
             cycle_count += 1
             now_ts = time.time()
+            has_open_pos = bool(self.risk_manager.state.open_positions)
             should_notify = (now_ts - last_notify_ts) >= notify_interval_sec
+            need_full_scan = (
+                (not has_open_pos)
+                or should_notify
+                or ((now_ts - last_full_scan_ts) >= scan_interval_sec)
+            )
+
             try:
-                self.run_single_cycle(force_telegram_report=should_notify)
-                if should_notify:
-                    last_notify_ts = time.time()
-                sync_portfolio_state_to_git()
+                if need_full_scan:
+                    self.run_single_cycle(force_telegram_report=should_notify)
+                    last_full_scan_ts = time.time()
+                    if should_notify:
+                        last_notify_ts = time.time()
+                    sync_portfolio_state_to_git()
+                else:
+                    # ポジション保有中の45秒高速価格チェック（決済されたら即座に次のチャンス探索へ）
+                    closed_now = self.check_open_positions_fast()
+                    if closed_now:
+                        last_full_scan_ts = 0.0
             except Exception as exc:
                 print(f"【クラウドサイクル警告】サイクル #{cycle_count} で例外発生（次回自動復帰）: {exc}")
 
             remaining_sec = end_ts - time.time()
             if remaining_sec <= 15:
                 break
-            sleep_sec = min(scan_interval_sec, int(remaining_sec))
-            print(f"⏳ 次のスキャンまで {sleep_sec} 秒待機中 (残りセッション時間: {int(remaining_sec // 60)}分)...")
+
+            active_sleep_target = (
+                holding_interval_sec
+                if self.risk_manager.state.open_positions
+                else scan_interval_sec
+            )
+            sleep_sec = min(active_sleep_target, int(remaining_sec))
+            mode_label = "⚡保有中高速監視" if self.risk_manager.state.open_positions else "⏳待機スキャン"
+            print(f"{mode_label} 次のチェックまで {sleep_sec} 秒待機 (残りセッション: {int(remaining_sec // 60)}分)...")
             time.sleep(sleep_sec)
 
         print("✅ クラウド連続稼働セッションが正常に完了しました。次のジョブへバトンタッチします。")

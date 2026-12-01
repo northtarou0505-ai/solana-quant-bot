@@ -114,21 +114,30 @@ class TradingSettings:
     max_concurrent_positions: int = _env_int("MAX_CONCURRENT_POSITIONS", 1)
     position_size_ratio: float = _env_float("POSITION_SIZE_RATIO", 0.95)
 
-    # --- 損益・リスク管理（凄腕トレーダー基準） ---
+    # --- 損益・リスク管理（凄腕トレーダー基準 V4） ---
     max_stop_loss_pct: float = _env_float("MAX_STOP_LOSS_PCT", 2.2)
+    range_max_stop_loss_pct: float = _env_float("RANGE_MAX_STOP_LOSS_PCT", 1.6)
     min_take_profit_pct: float = _env_float("MIN_TAKE_PROFIT_PCT", 3.8)
+    range_min_take_profit_pct: float = _env_float("RANGE_MIN_TAKE_PROFIT_PCT", 2.85)
     min_risk_reward_ratio: float = _env_float("MIN_RISK_REWARD_RATIO", 1.6)
 
-    # トレーリングストップ設定（3段階スマート・プロフィットロック V3.5）
-    # Stage 1: 含み益が +1.25% に達したらストップを「買値+0.45%（手数料控除後+0.20%の純利益）」へ引き上げ、確実に勝ちトレード化する
+    # トレーリングストップ設定（4段階スマート・プロフィットロック V4）
+    # Stage 1: 含み益が +1.25% に達したらストップを「買値+0.45%（純益+0.20%）」へ引き上げ、負け転落を防止
     breakeven_activation_pct: float = _env_float("BREAKEVEN_ACTIVATION_PCT", 1.25)
     breakeven_lock_pct: float = _env_float("BREAKEVEN_LOCK_PCT", 0.45)
-    # Stage 1.5: 含み益が +1.65% に達したらストップを「買値+0.85%（純利益+0.60%）」へ引き上げ、+2%手前の失速でも利益を残す
+    # Stage 1.5: 含み益が +1.65% に達したらストップを「買値+0.95%（純益+0.70%）」へ引き上げ
     mid_lock_activation_pct: float = _env_float("MID_LOCK_ACTIVATION_PCT", 1.65)
-    mid_lock_pct: float = _env_float("MID_LOCK_PCT", 0.85)
-    # Stage 2: 含み益が +2.10% を超えたら最高値から -0.80% 幅で本格トレーリング追従する
+    mid_lock_pct: float = _env_float("MID_LOCK_PCT", 0.95)
+    # Stage 2: 含み益が +2.10% に達したら最高値から -0.55% 幅（最低+1.55%保証）でキュッと利益を守る
     trailing_activation_pct: float = _env_float("TRAILING_ACTIVATION_PCT", 2.10)
-    trailing_distance_pct: float = _env_float("TRAILING_DISTANCE_PCT", 0.80)
+    trailing_distance_pct: float = _env_float("TRAILING_DISTANCE_PCT", 0.55)
+    # Stage 3: 含み益が +3.20% 以上の大相場では -0.65% 幅で伸ばしつつ利益を確保
+    mega_trailing_activation_pct: float = _env_float("MEGA_TRAILING_ACTIVATION_PCT", 3.20)
+    mega_trailing_distance_pct: float = _env_float("MEGA_TRAILING_DISTANCE_PCT", 0.65)
+
+    # クラウド連続稼働時の監視間隔（待機中は3分、ポジション保有中のみ45秒高速監視でストップ貫通を防止）
+    cloud_idle_scan_seconds: int = _env_int("CLOUD_IDLE_SCAN_SECONDS", 180)
+    cloud_holding_scan_seconds: int = _env_int("CLOUD_HOLDING_SCAN_SECONDS", 45)
 
     # --- サーキットブレーカー（退場防止装置） ---
     max_daily_drawdown_pct: float = _env_float("MAX_DAILY_DRAWDOWN_PCT", 5.0)

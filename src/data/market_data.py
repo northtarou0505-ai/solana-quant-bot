@@ -79,6 +79,19 @@ class SolanaMarketDataClient:
                 time.sleep(1.0 * (attempt + 1))
         return None
 
+    def fetch_spot_price_fast(self, symbol: str) -> Optional[float]:
+        """
+        ポジション保有中の45秒高速監視用に、DexScreenerから対象銘柄の最新価格(USD)のみを1リクエストで軽量取得する。
+        """
+        token_cfg = SUPPORTED_TOKENS.get(symbol)
+        if not token_cfg:
+            return None
+        pair_info = self._fetch_best_solana_pair(token_cfg.mint_address)
+        if not pair_info:
+            return None
+        price_usd = float(pair_info.get("price_usd", 0.0) or 0.0)
+        return price_usd if price_usd > 0 else None
+
     def fetch_market_snapshot(self, symbol: str) -> Optional[MarketSnapshot]:
         """
         指定した銘柄（SOL, JUP, RAY, BONK）の最良プール情報と5分足OHLCVを取得する。

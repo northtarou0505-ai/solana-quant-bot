@@ -176,16 +176,30 @@ def run_verification() -> None:
     )
     assert pos.trailing_active and pos.stop_loss_price > signal.entry_price
 
-    # さらに +2.5% 到達で Stage 2 本格トレーリングが追従するか検証
+    # さらに +1.79% (30戦目SOL実績相当) 到達で Stage 1.5 (+0.95%ロック) が発動するか検証
+    candle_high_stage15 = signal.entry_price * 1.0179
+    rm.check_exit_conditions("SOL", signal.entry_price * 1.012, recent_high_since_open=candle_high_stage15)
+    pos = rm.state.open_positions["SOL"]
+    stage15_gain = (pos.stop_loss_price / signal.entry_price - 1.0) * 100.0
+    print(f"Stage 1.5 中間利益ロック検証 (+1.79%到達時) -> SL=${pos.stop_loss_price:.4f} (買値比 +{stage15_gain:.2f}% 確保!)")
+    assert stage15_gain >= 0.94
+
+    # さらに +2.5% 到達で Stage 2 V4利益引き締めトレーリング (-0.55%幅 / 最低+1.55%) が機能するか検証
     candle_high_stage2 = signal.entry_price * 1.025
     should_exit, _ = rm.check_exit_conditions(
-        "SOL", current_pullback_price, recent_high_since_open=candle_high_stage2
+        "SOL", signal.entry_price * 1.022, recent_high_since_open=candle_high_stage2
     )
     pos = rm.state.open_positions["SOL"]
+    stage2_gain = (pos.stop_loss_price / signal.entry_price - 1.0) * 100.0
     print(
-        f"Stage 2 本格トレーリング検証 (+2.50%到達時) -> "
-        f"さらに引き上げられたSL=${pos.stop_loss_price:.4f}"
+        f"Stage 2 V4利益引き締め検証 (+2.50%到達時) -> "
+        f"引き上げられたSL=${pos.stop_loss_price:.4f} (買値比 +{stage2_gain:.2f}% 確保!)"
     )
+    assert stage2_gain >= 1.90
+
+    # レンジ相場(RANGE_CHOP)で TP が +2.85%〜+3.1% の現実的ラインに最適化されているか検証
+    print(f"レンジ相場TP最適化検証 (dip_signal): TP=+{dip_signal.take_profit_pct:.2f}%, SL=-{dip_signal.stop_loss_pct:.2f}%, 実質RR=1:{dip_signal.net_risk_reward_ratio:.2f}")
+    assert dip_signal.take_profit_pct <= 3.15 and dip_signal.net_risk_reward_ratio >= 1.60
 
     # 目標利確到達と決済記録
     tp_price = signal.take_profit_price * 1.002

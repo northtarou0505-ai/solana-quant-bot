@@ -250,27 +250,34 @@ class RiskAndPortfolioManager:
             pos.highest_price = observed_peak
             gain_from_entry_pct = ((observed_peak - pos.entry_price) / pos.entry_price) * 100.0
 
-            # Stage 1: 早期建値＋純益ロック（含み益が +1.25% に到達したら、損切りラインを「買値+0.45%」へ引き上げて手数料控除後も確実に勝ちにする）
+            # Stage 1: 早期建値＋純益ロック（含み益が +1.25% に到達したら、損切りラインを「買値+0.45%」へ引き上げ）
             if gain_from_entry_pct >= SETTINGS.breakeven_activation_pct:
                 breakeven_shield_sl = pos.entry_price * (1.0 + SETTINGS.breakeven_lock_pct / 100.0)
                 if breakeven_shield_sl > pos.stop_loss_price:
                     pos.stop_loss_price = breakeven_shield_sl
                     pos.trailing_active = True
 
-            # Stage 1.5: 中間利益ロック（含み益が +1.65% に到達したら、損切りラインを「買値+0.85%」へ引き上げる）
+            # Stage 1.5: 中間利益ロック（含み益が +1.65% に到達したら、損切りラインを「買値+0.95%（純益+0.70%）」へ引き上げ）
             if gain_from_entry_pct >= SETTINGS.mid_lock_activation_pct:
                 mid_shield_sl = pos.entry_price * (1.0 + SETTINGS.mid_lock_pct / 100.0)
                 if mid_shield_sl > pos.stop_loss_price:
                     pos.stop_loss_price = mid_shield_sl
                     pos.trailing_active = True
 
-            # Stage 2: 本格トレーリング追従（含み益が +2.10% を超えたら、最高値から -0.80% 幅で利益を伸ばしながら追従ロック）
+            # Stage 2: 利益引き締めトレーリング（含み益が +2.10% 到達で最高値から -0.55% 幅、最低でも +1.55% を死守）
             if gain_from_entry_pct >= SETTINGS.trailing_activation_pct:
                 new_trailing_sl = observed_peak * (1.0 - SETTINGS.trailing_distance_pct / 100.0)
-                breakeven_plus_fee = pos.entry_price * (1.0 + SETTINGS.mid_lock_pct / 100.0)
-                target_sl = max(new_trailing_sl, breakeven_plus_fee)
+                stage2_floor = pos.entry_price * 1.0155
+                target_sl = max(new_trailing_sl, stage2_floor)
                 if target_sl > pos.stop_loss_price:
                     pos.stop_loss_price = target_sl
+                    pos.trailing_active = True
+
+            # Stage 3: 大相場トレンド追従（含み益が +3.20% 超えなら -0.65% 幅で伸ばしつつ利益確保）
+            if gain_from_entry_pct >= SETTINGS.mega_trailing_activation_pct:
+                mega_trailing_sl = observed_peak * (1.0 - SETTINGS.mega_trailing_distance_pct / 100.0)
+                if mega_trailing_sl > pos.stop_loss_price:
+                    pos.stop_loss_price = mega_trailing_sl
                     pos.trailing_active = True
             self._save_state()
 
