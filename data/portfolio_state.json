@@ -15,7 +15,7 @@
       "mint_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
       "strategy_name": "Oversold_Mean_Reversion",
       "entry_price": 1.31,
-      "highest_price": 1.31,
+      "highest_price": 1.313811347493674,
       "stop_loss_price": 1.293625,
       "take_profit_price": 1.347335,
       "invested_usdc": 6.0242,
