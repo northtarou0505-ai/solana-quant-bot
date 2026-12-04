@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.3113,
+  "available_usdc": 6.0711,
   "daily_start_equity_usdc": 6.3348,
   "current_date": "2026-12-04",
-  "consecutive_losses": 1,
+  "consecutive_losses": 2,
   "cooldown_until_ts": 1796278951.2708168,
-  "total_trades": 37,
+  "total_trades": 38,
   "winning_trades": 11,
-  "total_net_pnl_usdc": -0.5748,
-  "open_positions": {
-    "RAY": {
-      "symbol": "RAY",
-      "mint_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 1.27,
-      "highest_price": 1.2826120044380955,
-      "stop_loss_price": 1.2541250000000002,
-      "take_profit_price": 1.31826,
-      "invested_usdc": 5.9139,
-      "token_amount": 4.650793405511811,
-      "opened_at": "2026-12-04 12:31:39",
-      "opened_at_ts": 1796387499.611097,
-      "trailing_active": false
-    }
-  },
+  "total_net_pnl_usdc": -0.7289,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -506,6 +491,19 @@
       "closed_at": "2026-12-04 11:00:49",
       "max_favorable_pct": 0.79,
       "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.79% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-1.82%)により1,000円資金の致命傷を完全に防ぎました。"
+    },
+    {
+      "symbol": "RAY",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 1.27,
+      "exit_price": 1.24,
+      "invested_usdc": 5.9139,
+      "net_pnl_usdc": -0.1541,
+      "net_pnl_pct": -2.61,
+      "exit_reason": "🛡️ 損切りストップ発動 (-2.36% / SL=$1.2541)",
+      "closed_at": "2026-12-04 14:41:13",
+      "max_favorable_pct": 1.19,
+      "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +1.19% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-2.61%)により1,000円資金の致命傷を完全に防ぎました。"
     }
   ]
 }
