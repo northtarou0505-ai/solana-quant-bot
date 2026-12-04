@@ -26,6 +26,7 @@ from config.settings import SETTINGS
 from src.data.market_data import MarketSnapshot, SolanaMarketDataClient
 from src.execution.jupiter_executor import JupiterSwapExecutor
 from src.risk.risk_manager import RiskAndPortfolioManager
+from src.strategy.indicators import compute_all_indicators
 from src.strategy.signal_engine import QuantSignalEngine, TradeSignal
 
 
@@ -434,24 +435,38 @@ class SolanaQuantBot:
             if should_exit:
                 self._close_position_and_notify(sym, cur_price, exit_reason)
 
-        # 2. 各銘柄のテクニカル指標とシグナルを評価・一覧表示
+        # 2. 各銘柄のテクニカル指標とシグナルを評価・一覧表示（V5: SOL上位足トレンド連動）
         sol_1h_change = snapshots["SOL"].price_change_1h_pct if "SOL" in snapshots else 0.0
+        sol_htf_trend = "HTF_NEUTRAL"
+        if "SOL" in snapshots:
+            sol_snap = snapshots["SOL"]
+            sol_ind = compute_all_indicators(
+                sol_snap.candles_5m,
+                latest_spot_price=sol_snap.price_usd,
+                candles_1h=sol_snap.candles_1h,
+                price_change_24h_pct=sol_snap.price_change_24h_pct,
+            )
+            sol_htf_trend = sol_ind.htf_trend
+
         buy_candidates: list[TradeSignal] = []
         ask_candidates: list[TradeSignal] = []
         report_lines: list[str] = []
 
-        print("\n📈 【クオンツ指標・シグナル判定結果】")
+        print(f"\n📈 【クオンツ指標・シグナル判定結果 (V5 | SOL上位足: {sol_htf_trend})】")
         for symbol, snap in snapshots.items():
             signal = self.signal_engine.evaluate_snapshot(
                 snap,
                 sol_1h_change_pct=sol_1h_change,
                 trade_history=self.risk_manager.state.trade_history,
+                sol_htf_trend=sol_htf_trend,
             )
             ind = signal.indicators
             if signal.action == "BUY":
                 status_icon = "🟢 鉄板BUY"
             elif signal.action == "ASK":
                 status_icon = "🤔 判断伺い"
+            elif ind.htf_trend == "HTF_BEAR" or sol_htf_trend == "HTF_BEAR":
+                status_icon = "🛡️ ベア防御待機"
             else:
                 status_icon = "⚪ 待機(HOLD)"
 
@@ -483,9 +498,9 @@ class SolanaQuantBot:
         if not can_enter:
             print(f"\n🛡️ 【リスク管理フィルター】新規エントリー見送り: {guard_reason}")
         elif buy_candidates:
-            # 鉄板シグナル（スコア76点以上）があれば迷わず即エントリー
+            # 鉄板シグナル（スコア78点以上）があれば迷わず即エントリー（SOLを最優先タイブレーカーにする）
             buy_candidates.sort(
-                key=lambda s: (s.confidence_score, s.net_risk_reward_ratio),
+                key=lambda s: (s.confidence_score, 1 if s.symbol == "SOL" else 0, s.net_risk_reward_ratio),
                 reverse=True,
             )
             best_signal = buy_candidates[0]
@@ -497,14 +512,12 @@ class SolanaQuantBot:
             self._execute_and_record_entry(best_signal, order_usdc, is_user_approved=False)
 
         elif ask_candidates:
-            # 鉄板はないが「微妙（スコア60〜75点）」の候補がある場合、判断材料を出してTelegramでユーザーに聞く
             ask_candidates.sort(
-                key=lambda s: (s.confidence_score, s.net_risk_reward_ratio),
+                key=lambda s: (s.confidence_score, 1 if s.symbol == "SOL" else 0, s.net_risk_reward_ratio),
                 reverse=True,
             )
             best_ask = ask_candidates[0]
             last_asked = self.last_asked_by_symbol.get(best_ask.symbol, 0.0)
-            # 同じ銘柄について30分以内に質問済みならスパム防止のためスキップ
             if time.time() - last_asked >= 1800:
                 self.last_asked_by_symbol[best_ask.symbol] = time.time()
                 order_usdc = self.risk_manager.calculate_order_size_usdc()
@@ -527,9 +540,15 @@ class SolanaQuantBot:
                     pos_items.append(f"{sym} ({upct:+.2f}%)")
                 pos_summary = ", ".join(pos_items)
 
+            htf_badge = (
+                "🟢 上昇相場 (HTF_BULL)"
+                if sol_htf_trend == "HTF_BULL"
+                else ("🛡️ 下落防御相場 (HTF_BEAR: 休むも相場)" if sol_htf_trend == "HTF_BEAR" else "⚪ レンジ・転換期 (HTF_NEUTRAL)")
+            )
             analytics_text = self.risk_manager.get_trade_analytics_summary()
             summary_msg = (
-                f"📊 <b>【Solana クオンツ定期診断レポート ({self.mode})】</b>\n"
+                f"📊 <b>【Solana クオンツ定期診断レポート V5 ({self.mode})】</b>\n"
+                f"🌐 相場環境: <b>{htf_badge}</b>\n"
                 f"💰 総資産: <b>${total_eq:.4f} USDC ({pnl_pct:+.2f}%)</b>\n"
                 f"🏆 成績: {state.total_trades}戦 {state.winning_trades}勝 | 保有中: {pos_summary}\n\n"
                 + ("\n".join(report_lines) if report_lines else "※市場データ取得待機中")

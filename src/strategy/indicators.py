@@ -5,13 +5,13 @@
 
 import math
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional
 from src.data.market_data import Candle
 
 
 @dataclass
 class TechnicalIndicators:
-    """算出された最新のテクニカル指標・相場環境（レジーム）・プライスアクション指標セット。"""
+    """算出された最新のテクニカル指標・相場環境（レジーム）・上位足(1h)トレンド指標セット。"""
     current_price: float
     ema_9: float
     ema_21: float
@@ -30,6 +30,11 @@ class TechnicalIndicators:
     close_position_in_range: float  # ローソク足の安値〜高値に対する終値の位置 (0.0=最安値引け, 1.0=最高値引け)
     is_higher_low_or_reversal: bool  # 直近足が安値切り上げ（二番底）または前足実体を包む強い反発陽線か
     touched_bb_lower: bool           # 直近足の安値(Low)または現在価格がボリンジャーバンド下限に到達したか
+    # マルチタイムフレーム（上位足：1時間足）指標
+    htf_ema_9: float = 0.0
+    htf_ema_21: float = 0.0
+    htf_rsi_14: float = 50.0
+    htf_trend: str = "HTF_NEUTRAL"   # "HTF_BULL" (上昇), "HTF_NEUTRAL" (中立), "HTF_BEAR" (下落弱気相場)
 
 
 def calculate_ema(values: List[float], period: int) -> float:
@@ -114,8 +119,13 @@ def calculate_atr(candles: List[Candle], period: int = 14) -> float:
     return atr
 
 
-def compute_all_indicators(candles: List[Candle], latest_spot_price: float = 0.0) -> TechnicalIndicators:
-    """ローソク足リストから全テクニカル指標・相場レジーム・プライスアクション強度を一括算出する。"""
+def compute_all_indicators(
+    candles: List[Candle],
+    latest_spot_price: float = 0.0,
+    candles_1h: Optional[List[Candle]] = None,
+    price_change_24h_pct: float = 0.0,
+) -> TechnicalIndicators:
+    """ローソク足リスト（5分足＋1時間足）から全テクニカル指標・上位足トレンドを一括算出する。"""
     closes = [c.close for c in candles]
     volumes = [c.volume for c in candles]
     current_price = latest_spot_price if latest_spot_price > 0 else closes[-1]
@@ -171,6 +181,31 @@ def compute_all_indicators(candles: List[Candle], latest_spot_price: float = 0.0
 
     touched_bb_lower = (last_candle.low <= bb_lower * 1.005) or (current_price <= bb_lower * 1.005)
 
+    # マルチタイムフレーム（上位1時間足）のトレンド算出
+    htf_ema_9 = 0.0
+    htf_ema_21 = 0.0
+    htf_rsi_14 = 50.0
+    if candles_1h and len(candles_1h) >= 10:
+        closes_1h = [c.close for c in candles_1h]
+        htf_ema_9 = calculate_ema(closes_1h, 9)
+        htf_ema_21 = calculate_ema(closes_1h, min(21, len(closes_1h)))
+        htf_rsi_14 = calculate_rsi(closes_1h, min(14, len(closes_1h) - 1))
+
+        if (htf_ema_9 < htf_ema_21 * 0.997 and current_price < htf_ema_21) or price_change_24h_pct <= -3.0:
+            htf_trend = "HTF_BEAR"
+        elif htf_ema_9 > htf_ema_21 and current_price >= htf_ema_21 * 0.998 and price_change_24h_pct > -1.5:
+            htf_trend = "HTF_BULL"
+        else:
+            htf_trend = "HTF_NEUTRAL"
+    else:
+        # 1時間足が未取得の場合は24時間騰落率と5分足レジームで安全フォールバック
+        if price_change_24h_pct <= -3.0:
+            htf_trend = "HTF_BEAR"
+        elif price_change_24h_pct >= 1.5 and market_regime == "BULL_TREND":
+            htf_trend = "HTF_BULL"
+        else:
+            htf_trend = "HTF_NEUTRAL"
+
     return TechnicalIndicators(
         current_price=current_price,
         ema_9=ema_9,
@@ -190,4 +225,8 @@ def compute_all_indicators(candles: List[Candle], latest_spot_price: float = 0.0
         close_position_in_range=close_position_in_range,
         is_higher_low_or_reversal=is_higher_low_or_reversal,
         touched_bb_lower=touched_bb_lower,
+        htf_ema_9=htf_ema_9,
+        htf_ema_21=htf_ema_21,
+        htf_rsi_14=htf_rsi_14,
+        htf_trend=htf_trend,
     )

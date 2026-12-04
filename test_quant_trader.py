@@ -130,17 +130,17 @@ def run_verification() -> None:
     print("\n=== 2. 急落リバウンド（平均回帰）逆張り戦略の検証 ===")
     dip_candles = generate_mock_oversold_bounce_candles()
     dip_snap = MarketSnapshot(
-        symbol="JUP",
-        mint_address="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-        pair_address="test_jup_pool",
+        symbol="SOL",
+        mint_address="So11111111111111111111111111111111111111112",
+        pair_address="test_sol_pool",
         price_usd=dip_candles[-1].close,
-        liquidity_usd=5_000_000.0,
-        volume_24h_usd=30_000_000.0,
-        price_change_1h_pct=-2.5,
-        price_change_24h_pct=-4.0,
+        liquidity_usd=25_000_000.0,
+        volume_24h_usd=150_000_000.0,
+        price_change_1h_pct=-1.8,
+        price_change_24h_pct=-1.2,  # レンジ内の健全な押し目
         candles_5m=dip_candles,
     )
-    dip_signal = engine.evaluate_snapshot(dip_snap, sol_1h_change_pct=-0.5)
+    dip_signal = engine.evaluate_snapshot(dip_snap, sol_1h_change_pct=-1.8, sol_htf_trend="HTF_NEUTRAL")
     print(f"急落反発判定: Action={dip_signal.action} | 戦略={dip_signal.strategy_name} | スコア={dip_signal.confidence_score}")
     assert dip_signal.action == "BUY" and dip_signal.strategy_name == "Oversold_Mean_Reversion"
 
@@ -259,6 +259,55 @@ def run_verification() -> None:
     assert squeeze_sig.confidence_score > ask_signal.confidence_score
     assert any("MEXC先物で空売り過多" in p for p in squeeze_sig.pros)
     assert any("MEXC現物価格がDEXより" in p for p in squeeze_sig.pros)
+
+    print("\n=== 3.7 V5 上位足ベア相場ブレーキ（休むも相場）＆アルト厳格化の検証 ===")
+    # 5分足は一見ブレイクアウトに見えても、24hが-5.5%(HTF_BEAR)の弱気相場日は順張り飛び乗りを完全ブロックすること
+    bear_day_snap = MarketSnapshot(
+        symbol="SOL",
+        mint_address="So11111111111111111111111111111111111111112",
+        pair_address="test_pool",
+        price_usd=latest_price,
+        liquidity_usd=25_000_000.0,
+        volume_24h_usd=150_000_000.0,
+        price_change_1h_pct=0.8,
+        price_change_24h_pct=-5.5,  # 12/02〜12/04のような下落日
+        candles_5m=candles,
+    )
+    bear_blocked = engine.evaluate_snapshot(bear_day_snap, sol_1h_change_pct=0.8, sol_htf_trend="HTF_BEAR")
+    print(f"下落日デッドキャットバウンス防御: Action={bear_blocked.action} | 理由={bear_blocked.reason}")
+    assert bear_blocked.action == "HOLD", "HTF_BEAR弱気相場では5分足のダマシ順張りを完全ブロックすること"
+
+    # アルトコイン(JUP)はレンジ期(HTF_NEUTRAL)では順張り自動BUYせずASKまたはHOLDに抑止されること
+    alt_neutral_snap = MarketSnapshot(
+        symbol="JUP",
+        mint_address="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        pair_address="test_jup_pool",
+        price_usd=latest_price,
+        liquidity_usd=5_000_000.0,
+        volume_24h_usd=30_000_000.0,
+        price_change_1h_pct=1.2,
+        price_change_24h_pct=0.5,
+        candles_5m=candles,
+    )
+    alt_neutral_sig = engine.evaluate_snapshot(alt_neutral_snap, sol_1h_change_pct=0.5, sol_htf_trend="HTF_NEUTRAL")
+    print(f"レンジ期のアルト順張り自動BUY抑止: Action={alt_neutral_sig.action} | 理由={alt_neutral_sig.reason}")
+    assert alt_neutral_sig.action != "BUY", "上位足HTF_BULL未確認のアルト順張りは自動BUYしないこと"
+
+    # 下落日(24h -4.0%)のアルトコイン逆張りが確実にHOLDでブロックされること
+    alt_bear_dip = MarketSnapshot(
+        symbol="JUP",
+        mint_address="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        pair_address="test_jup_pool",
+        price_usd=dip_candles[-1].close,
+        liquidity_usd=5_000_000.0,
+        volume_24h_usd=30_000_000.0,
+        price_change_1h_pct=-2.5,
+        price_change_24h_pct=-4.0,
+        candles_5m=dip_candles,
+    )
+    alt_bear_sig = engine.evaluate_snapshot(alt_bear_dip, sol_1h_change_pct=-1.5, sol_htf_trend="HTF_BEAR")
+    print(f"下落日のアルト逆張り防御: Action={alt_bear_sig.action} | 理由={alt_bear_sig.reason}")
+    assert alt_bear_sig.action == "HOLD", "弱気下落日のアルト逆張りは自動ブロックすること"
 
     print("\n=== 4. solders 0.27+ VersionedTransaction 署名ロジックの検証 ===")
     kp = Keypair()

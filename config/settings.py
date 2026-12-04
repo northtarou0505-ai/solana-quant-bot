@@ -103,9 +103,14 @@ class TradingSettings:
     initial_budget_jpy: float = _env_float("INITIAL_BUDGET_JPY", 1000.0)
     initial_paper_usdc: float = _env_float("INITIAL_PAPER_USDC", 6.80)
 
-    # 監視対象の銘柄リスト（USDC建てで売買を行う主要銘柄）
+    # 監視対象の銘柄リスト（通算黒字のSOLを主力集中。粗い価格丸めで赤字原因だったRAYはデフォルト除外）
+    # 環境変数 TARGET_SYMBOLS="SOL,JUP,BONK" 等で柔軟に変更可能
     target_symbols: list[str] = field(
-        default_factory=lambda: ["SOL", "JUP", "RAY", "BONK"]
+        default_factory=lambda: [
+            s.strip().upper()
+            for s in _env_str("TARGET_SYMBOLS", "SOL,JUP,BONK").split(",")
+            if s.strip()
+        ]
     )
     base_currency_symbol: str = "USDC"
 

@@ -5,7 +5,7 @@ Solana主要銘柄（SOL, JUP, RAY, BONK）のリアルタイム価格・流動�
 """
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional, Set
 import requests
 from config.settings import SUPPORTED_TOKENS
@@ -41,6 +41,7 @@ class MarketSnapshot:
     price_change_1h_pct: float
     price_change_24h_pct: float
     candles_5m: List[Candle]
+    candles_1h: List[Candle] = field(default_factory=list)  # 上位足（1時間足）OHLCV（マルチタイムフレーム分析用）
     # MEXC CEX / Futures 補足インテリジェンス（APIキー不要で取得）
     mexc_funding_rate_pct: float = 0.0  # 先物資金調達率(%) 例: -0.015%ならショート過多（踏み上げ期待）
     mexc_spot_price_usd: float = 0.0    # MEXC現物価格(USDT)
@@ -81,8 +82,21 @@ class SolanaMarketDataClient:
 
     def fetch_spot_price_fast(self, symbol: str) -> Optional[float]:
         """
-        ポジション保有中の45秒高速監視用に、DexScreenerから対象銘柄の最新価格(USD)のみを1リクエストで軽量取得する。
+        ポジション保有中の45秒高速監視用に、対象銘柄の精密価格(USD)を1リクエストで軽量取得する。
+        DexScreenerの小数点2桁丸め誤差を防ぐため、高精度なMEXC現物価格を優先し、失敗時のみDexScreenerへフォールバックする。
         """
+        # 1. MEXC現物API（小数点4〜8桁の高精度・高速レスポンス）
+        spot_url = f"https://api.mexc.com/api/v3/ticker/price?symbol={symbol}USDT"
+        try:
+            resp = self.session.get(spot_url, timeout=5)
+            if resp.status_code == 200:
+                raw_price = resp.json().get("price")
+                if raw_price is not None and float(raw_price) > 0:
+                    return float(raw_price)
+        except Exception:
+            pass
+
+        # 2. フォールバック：DexScreener
         token_cfg = SUPPORTED_TOKENS.get(symbol)
         if not token_cfg:
             return None
@@ -94,7 +108,7 @@ class SolanaMarketDataClient:
 
     def fetch_market_snapshot(self, symbol: str) -> Optional[MarketSnapshot]:
         """
-        指定した銘柄（SOL, JUP, RAY, BONK）の最良プール情報と5分足OHLCVを取得する。
+        指定した銘柄の最良プール情報・5分足OHLCV・1時間足OHLCV（上位足）・MEXC先物データを取得する。
         """
         token_cfg = SUPPORTED_TOKENS.get(symbol)
         if not token_cfg:
@@ -106,13 +120,13 @@ class SolanaMarketDataClient:
             return None
 
         pair_address = pair_info["pair_address"]
-        price_usd = pair_info["price_usd"]
+        dex_price_usd = pair_info["price_usd"]
         liquidity_usd = pair_info["liquidity_usd"]
         volume_24h_usd = pair_info["volume_24h_usd"]
         price_change_1h_pct = pair_info["price_change_1h_pct"]
         price_change_24h_pct = pair_info["price_change_24h_pct"]
 
-        if price_usd <= 0:
+        if dex_price_usd <= 0:
             return None
 
         # 最低流動性フィルターの確認
@@ -123,25 +137,34 @@ class SolanaMarketDataClient:
             )
             return None
 
-        # 2. GeckoTerminalから該当プールの5分足OHLCVヒストリカルデータを取得
-        candles = self._fetch_geckoterminal_ohlcv(pair_address, timeframe="minute", aggregate=5, limit=60)
-        if not candles or len(candles) < 25:
-            print(f"【データ警告】{symbol} のローソク足データが不足しています（取得本数: {len(candles)}）。")
+        # 2. GeckoTerminalから該当プールの5分足OHLCV（60本）と上位1時間足OHLCV（30本）を取得
+        candles_5m = self._fetch_geckoterminal_ohlcv(pair_address, timeframe="minute", aggregate=5, limit=60)
+        if not candles_5m or len(candles_5m) < 25:
+            print(f"【データ警告】{symbol} のローソク足データが不足しています（取得本数: {len(candles_5m)}）。")
             return None
 
+        candles_1h = self._fetch_geckoterminal_ohlcv(pair_address, timeframe="hour", aggregate=1, limit=30)
+
+        # DexScreenerの粗い価格丸め（$1.36等）を回避するため、GeckoTerminalの精密終値が±2.5%以内ならそちらを基準価格に採用
+        precise_price_usd = dex_price_usd
+        latest_candle_close = candles_5m[-1].close
+        if latest_candle_close > 0 and abs(latest_candle_close - dex_price_usd) / dex_price_usd <= 0.025:
+            precise_price_usd = latest_candle_close
+
         # 3. MEXC パブリックAPIから先物資金調達率(Funding Rate)と現物価格乖離を取得
-        mexc_fr_pct, mexc_spot_usd, cex_dex_spread_pct = self._fetch_mexc_intelligence(symbol, price_usd)
+        mexc_fr_pct, mexc_spot_usd, cex_dex_spread_pct = self._fetch_mexc_intelligence(symbol, precise_price_usd)
 
         return MarketSnapshot(
             symbol=symbol,
             mint_address=token_cfg.mint_address,
             pair_address=pair_address,
-            price_usd=price_usd,
+            price_usd=precise_price_usd,
             liquidity_usd=liquidity_usd,
             volume_24h_usd=volume_24h_usd,
             price_change_1h_pct=price_change_1h_pct,
             price_change_24h_pct=price_change_24h_pct,
-            candles_5m=candles,
+            candles_5m=candles_5m,
+            candles_1h=candles_1h,
             mexc_funding_rate_pct=mexc_fr_pct,
             mexc_spot_price_usd=mexc_spot_usd,
             cex_dex_spread_pct=cex_dex_spread_pct,

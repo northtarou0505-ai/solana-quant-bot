@@ -122,20 +122,28 @@ class QuantSignalEngine:
         snapshot: MarketSnapshot,
         sol_1h_change_pct: float = 0.0,
         trade_history: Optional[List[Any]] = None,
+        sol_htf_trend: str = "HTF_NEUTRAL",
     ) -> TradeSignal:
         """
-        市場スナップショット・SOL地合い・過去の銘柄別勝敗履歴を分析し、
-        鉄板の「BUY」、判断を仰ぐ微妙な「ASK」、見送りの「HOLD」を判断材料付きで返す。
+        市場スナップショット・上位足(1時間足)地合い・SOL相対強度・過去履歴を分析し、
+        鉄板の「BUY」、判断を仰ぐ微妙な「ASK」、見送りの「HOLD」を判断材料付きで返す（V5）。
         """
-        ind = compute_all_indicators(snapshot.candles_5m, latest_spot_price=snapshot.price_usd)
+        ind = compute_all_indicators(
+            snapshot.candles_5m,
+            latest_spot_price=snapshot.price_usd,
+            candles_1h=snapshot.candles_1h,
+            price_change_24h_pct=snapshot.price_change_24h_pct,
+        )
         price = ind.current_price
         regime = ind.market_regime
+        htf_trend = ind.htf_trend
+        is_bear_day = (htf_trend == "HTF_BEAR") or (sol_htf_trend == "HTF_BEAR")
 
-        # ATR（ボラティリティ）と相場レジームに基づいた動的な損切り幅・利確幅の算出（V4）
-        # ボックスレンジ期は+2.2%〜+2.8%が天井になりやすいため、損切りを浅く(最大1.6%)・TPを現実的(+2.85%〜)に最適化
+        # ATR（ボラティリティ）と上位足・5分足レジームに基づいた動的な損切り幅・利確幅の算出（V5）
+        # 本物の上昇相場(5分足BULLかつ上位足BULL)のみ +3.8% 以上を狙い、レンジ・調整期は +2.85%〜 で手堅く利確
         fee_pct = SETTINGS.estimated_roundtrip_fee_pct
         raw_sl_pct = max(ind.atr_pct * 2.2, 1.25)
-        if regime == "BULL_TREND":
+        if regime == "BULL_TREND" and htf_trend == "HTF_BULL":
             stop_loss_pct = min(raw_sl_pct, SETTINGS.max_stop_loss_pct)
             min_tp_target = SETTINGS.min_take_profit_pct
         else:
@@ -199,20 +207,23 @@ class QuantSignalEngine:
             )
 
         # =====================================================================
-        # 戦略A: トレンドフォロー＆押し目ブレイクアウト（順張り・天井掴み防止強化版）
+        # 戦略A: トレンドフォロー＆押し目ブレイクアウト（順張り・V5 上位足ベア防御＋SOL主力集中）
         # =====================================================================
         is_uptrend = (
             ind.ema_9 > ind.ema_21
             and ind.ema_21 >= (ind.ema_50 * 0.998)
             and ind.ema_50_slope_pct >= -0.05
         )
-        # アルトコイン(JUP等)の高値掴みを防ぐため、アルトのRSI上限を64.5に厳格化（基軸SOLは67.5まで許容）
+        # V5: 上位足が下落弱気相場(HTF_BEAR)の日は順張り自動BUYを完全禁止（デッドキャットバウンスのダマシ飛び乗り防止）
+        # さらにアルトコイン(JUP/BONK等)の順張りは「SOLも対象銘柄も上位足HTF_BULLの本格上昇相場」のみ許可
+        htf_allows_trend_buy = (not is_bear_day) and (
+            (not is_altcoin) or (htf_trend == "HTF_BULL" and sol_htf_trend == "HTF_BULL")
+        )
         rsi_upper_limit = 64.5 if is_altcoin else 67.5
         has_healthy_momentum = 48.0 <= ind.rsi_14 <= rsi_upper_limit
         has_volume_support = ind.volume_ratio >= 1.30
         is_above_fast_ema = price >= ind.ema_9 * 0.998
         max_allowable_extension = ind.ema_9 * (1.0 + max(ind.atr_pct * 2.0, 1.4) / 100.0)
-        # BB上限に張り付いた天井足での飛び乗りを禁止（ただし出来高2.0倍以上の強力ブレイクは許容）
         not_at_bb_ceiling = (price <= ind.bb_upper * 0.998) or (ind.volume_ratio >= 2.0)
         not_overextended = (
             price <= max_allowable_extension
@@ -226,7 +237,8 @@ class QuantSignalEngine:
         )
 
         if (
-            is_uptrend
+            htf_allows_trend_buy
+            and is_uptrend
             and has_healthy_momentum
             and has_volume_support
             and is_above_fast_ema
@@ -237,7 +249,7 @@ class QuantSignalEngine:
         ):
             score = 78 - trend_penalty + mexc_delta
             pros = [
-                f"相場レジーム【{regime}】: EMA9>21>50の上昇配列かつ長期EMA傾き({ind.ema_50_slope_pct:+.2f}%)が堅調",
+                f"上位足【{htf_trend}】×5分足【{regime}】: 長期・短期ともに買い優位のトレンド配列",
                 f"RSI(14)が {ind.rsi_14:.1f} と天井過熱前の伸びしろがある推進帯",
                 f"出来高が直近平均の {ind.volume_ratio:.2f}倍 に増加し実需買いの裏付けあり",
                 f"実質リスクリワード比 1 : {net_rr:.2f} (目標+{take_profit_pct:.1f}% / 損切-{stop_loss_pct:.1f}%)",
@@ -255,7 +267,6 @@ class QuantSignalEngine:
                 score += 4
             score = min(score, 98)
 
-            # 自己学習ペナルティ適用後も78点以上なら自動BUY、62〜77点に下がった場合はTelegramでユーザー判断を仰ぐ(ASK)
             action_type = "BUY" if score >= 78 else "ASK"
             return TradeSignal(
                 symbol=snapshot.symbol,
@@ -270,7 +281,7 @@ class QuantSignalEngine:
                 take_profit_pct=take_profit_pct,
                 net_risk_reward_ratio=net_rr,
                 reason=(
-                    f"上昇トレンド順張り合致 (Regime={regime}, RSI={ind.rsi_14:.1f}, "
+                    f"上昇トレンド順張り合致 ({htf_trend}/{regime}, RSI={ind.rsi_14:.1f}, "
                     f"出来高={ind.volume_ratio:.2f}x, MEXC_FR={snapshot.mexc_funding_rate_pct:+.3f}%, スコア={score})"
                 ),
                 indicators=ind,
@@ -279,8 +290,7 @@ class QuantSignalEngine:
             )
 
         # =====================================================================
-        # 戦略B: レジーム適応型・急落リバウンド（売られすぎからの平均回帰）
-        # ※実データで最も勝率・安定感が高かった主力戦略
+        # 戦略B: レジーム適応型・急落リバウンド（V5 ベア相場時はSOLの真の大底セリクラのみ厳選）
         # =====================================================================
         not_crashing = snapshot.price_change_24h_pct > -18.0 and snapshot.price_change_1h_pct > -6.0
         has_strong_bounce_wick = (
@@ -293,17 +303,31 @@ class QuantSignalEngine:
             snapshot.symbol, "Oversold_Mean_Reversion", trade_history
         )
 
-        if regime == "BEAR_DOWNTREND":
+        if is_bear_day:
+            # 弱気下落日(HTF_BEAR): アルトコインは底なし沼リスクのため自動買い禁止。SOLの極限パニック大底セリクラのみ許可
             qualifies_auto_reversion = (
-                ind.rsi_14 <= 31.0
+                (not is_altcoin)
+                and ind.rsi_14 <= 28.5
+                and ind.touched_bb_lower
+                and ind.volume_ratio >= 1.50
+                and has_strong_bounce_wick
+                and not_crashing
+            )
+        elif regime == "BEAR_DOWNTREND":
+            qualifies_auto_reversion = (
+                (not is_altcoin)
+                and ind.rsi_14 <= 31.0
                 and ind.touched_bb_lower
                 and ind.volume_ratio >= 1.35
                 and has_strong_bounce_wick
                 and not_crashing
             )
         else:
+            # 上昇・レンジ期：SOLは標準反発で許可、アルトは上位足HTF_BULLまたは強い反発(出来高1.4倍以上)時のみ許可
+            alt_ok = (not is_altcoin) or (sol_htf_trend == "HTF_BULL") or (ind.volume_ratio >= 1.40)
             qualifies_auto_reversion = (
-                (ind.rsi_14 <= 34.0 or (ind.rsi_14 <= 37.5 and ind.touched_bb_lower))
+                alt_ok
+                and (ind.rsi_14 <= 34.0 or (ind.rsi_14 <= 37.5 and ind.touched_bb_lower))
                 and ind.volume_ratio >= 1.15
                 and has_strong_bounce_wick
                 and not_crashing
@@ -351,8 +375,9 @@ class QuantSignalEngine:
 
         # =====================================================================
         # ボーダーライン（微妙な局面：スコア62〜77点）の検出 -> ユーザーに判断を仰ぐ (ASK)
+        # ※弱気下落日(is_bear_day)は順張りASKを出さず「休むも相場」を徹底
         # =====================================================================
-        if ind.ema_9 > ind.ema_21 and price >= ind.ema_21 and 46.0 <= ind.rsi_14 <= 72.0:
+        if (not is_bear_day) and ind.ema_9 > ind.ema_21 and price >= ind.ema_21 and 46.0 <= ind.rsi_14 <= 72.0:
             pros = [
                 f"短期トレンドは上昇配列 (EMA9=${ind.ema_9:.4f} > EMA21=${ind.ema_21:.4f})",
                 f"現在価格(${price:.4f})は中期サポートEMA21(${ind.ema_21:.4f})の上方を維持",
@@ -362,6 +387,8 @@ class QuantSignalEngine:
             score = 66 - (trend_penalty // 2) + mexc_delta
             if trend_penalty_msg:
                 cons.append(trend_penalty_msg)
+            if is_altcoin and not (htf_trend == "HTF_BULL" and sol_htf_trend == "HTF_BULL"):
+                cons.append(f"アルトコイン順張りの安全基準（上位足HTF_BULL確認）が未達（現在: {htf_trend} / SOL:{sol_htf_trend}）")
             if ind.volume_ratio < 1.30:
                 cons.append(f"出来高倍率が {ind.volume_ratio:.2f}x と順張り基準(1.30x)より薄く、高値失速・ダマシの懸念あり")
             else:
@@ -391,14 +418,20 @@ class QuantSignalEngine:
                     net_risk_reward_ratio=net_rr,
                     reason=(
                         f"🤔 判断伺い: 上昇基調だが一部懸念あり "
-                        f"(Regime={regime}, RSI={ind.rsi_14:.1f}, Vol={ind.volume_ratio:.2f}x, MEXC_FR={snapshot.mexc_funding_rate_pct:+.3f}%)"
+                        f"({htf_trend}/{regime}, RSI={ind.rsi_14:.1f}, Vol={ind.volume_ratio:.2f}x, MEXC_FR={snapshot.mexc_funding_rate_pct:+.3f}%)"
                     ),
                     indicators=ind,
                     pros=pros,
                     cons=cons,
                 )
 
-        if (ind.rsi_14 <= 38.5 or ind.touched_bb_lower) and not_crashing:
+        # 弱気下落日(is_bear_day)の逆張りASKはSOLの極限売られすぎ(RSI<=32)に限定
+        allow_dip_ask = (
+            ((not is_altcoin) and ind.rsi_14 <= 32.0 and ind.is_bullish_candle)
+            if is_bear_day
+            else (ind.rsi_14 <= 38.5 or ind.touched_bb_lower)
+        )
+        if allow_dip_ask and not_crashing:
             pros = [
                 f"短期オシレーターは売られすぎ水準に接近 (RSI={ind.rsi_14:.1f}, BB下限=${ind.bb_lower:.4f})",
                 f"反発すれば+{take_profit_pct:.1f}%を狙える安値エリア (実質RR 1 : {net_rr:.2f})",
@@ -407,9 +440,9 @@ class QuantSignalEngine:
             score = 65 - (rev_penalty // 2) + mexc_delta
             if rev_penalty_msg:
                 cons.append(rev_penalty_msg)
-            if regime == "BEAR_DOWNTREND":
+            if is_bear_day or regime == "BEAR_DOWNTREND":
                 cons.append(
-                    f"現在【下落トレンド期(EMA50傾き {ind.ema_50_slope_pct:+.2f}%)】のため、"
+                    f"現在【下落弱気相場 ({htf_trend}, 24h={snapshot.price_change_24h_pct:+.1f}%)】のため、"
                     f"早仕掛けするとさらに一段掘る（落ちるナイフ）リスクが高い時期"
                 )
             if not ind.is_higher_low_or_reversal:
@@ -433,7 +466,7 @@ class QuantSignalEngine:
                     take_profit_pct=take_profit_pct,
                     net_risk_reward_ratio=net_rr,
                     reason=(
-                        f"🤔 判断伺い: 安値圏だが{regime}期のため底打ち見極め局面 "
+                        f"🤔 判断伺い: 安値圏だが{htf_trend}/{regime}のため底打ち見極め局面 "
                         f"(RSI={ind.rsi_14:.1f}, Vol={ind.volume_ratio:.2f}x)"
                     ),
                     indicators=ind,
@@ -441,10 +474,16 @@ class QuantSignalEngine:
                     cons=cons,
                 )
 
-        hold_reason = (
-            f"優位性待機中 [{regime}] (Price=${price:.4f}, RSI={ind.rsi_14:.1f}, "
-            f"Slope={ind.ema_50_slope_pct:+.2f}%, Vol={ind.volume_ratio:.2f}x)"
-        )
+        if is_bear_day:
+            hold_reason = (
+                f"🛡️ ベア相場防御待機 [{htf_trend}/24h:{snapshot.price_change_24h_pct:+.1f}%] "
+                f"(休むも相場: 順張り禁止 / RSI={ind.rsi_14:.1f})"
+            )
+        else:
+            hold_reason = (
+                f"優位性待機中 [{htf_trend}/{regime}] (Price=${price:.4f}, RSI={ind.rsi_14:.1f}, "
+                f"Slope={ind.ema_50_slope_pct:+.2f}%, Vol={ind.volume_ratio:.2f}x)"
+            )
         return TradeSignal(
             symbol=snapshot.symbol,
             mint_address=snapshot.mint_address,
@@ -460,5 +499,5 @@ class QuantSignalEngine:
             reason=hold_reason,
             indicators=ind,
             pros=[],
-            cons=["トレンド順張り・急落逆張りのいずれの基準にも達していない中立レンジ帯"],
+            cons=["弱気相場防御中、または優位性条件未達の中立レンジ帯"],
         )
