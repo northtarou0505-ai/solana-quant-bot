@@ -1,7 +1,7 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 6.0711,
+  "available_usdc": 0.3036,
   "daily_start_equity_usdc": 6.3348,
   "current_date": "2026-12-04",
   "consecutive_losses": 2,
@@ -9,7 +9,22 @@
   "total_trades": 38,
   "winning_trades": 11,
   "total_net_pnl_usdc": -0.7289,
-  "open_positions": {},
+  "open_positions": {
+    "RAY": {
+      "symbol": "RAY",
+      "mint_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+      "strategy_name": "Oversold_Mean_Reversion",
+      "entry_price": 1.23,
+      "highest_price": 1.23,
+      "stop_loss_price": 1.213244964895086,
+      "take_profit_price": 1.265055,
+      "invested_usdc": 5.7675,
+      "token_amount": 4.683163109756098,
+      "opened_at": "2026-12-04 14:52:06",
+      "opened_at_ts": 1796395926.187884,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "RAY",
