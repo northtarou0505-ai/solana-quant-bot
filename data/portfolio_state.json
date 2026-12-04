@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.3167,
+  "available_usdc": 6.2252,
   "daily_start_equity_usdc": 6.3348,
   "current_date": "2026-12-04",
-  "consecutive_losses": 0,
+  "consecutive_losses": 1,
   "cooldown_until_ts": 1796278951.2708168,
-  "total_trades": 36,
+  "total_trades": 37,
   "winning_trades": 11,
-  "total_net_pnl_usdc": -0.4652,
-  "open_positions": {
-    "RAY": {
-      "symbol": "RAY",
-      "mint_address": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 1.27,
-      "highest_price": 1.28,
-      "stop_loss_price": 1.2520137121981445,
-      "take_profit_price": 1.31826,
-      "invested_usdc": 6.0181,
-      "token_amount": 4.732738090551181,
-      "opened_at": "2026-12-04 10:25:51",
-      "opened_at_ts": 1796379951.2978444,
-      "trailing_active": false
-    }
-  },
+  "total_net_pnl_usdc": -0.5748,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -493,6 +478,19 @@
       "closed_at": "2026-12-03 15:36:23",
       "max_favorable_pct": 3.18,
       "analysis_comment": "【勝因分析】一時 +3.18% まで上昇した後に反落しましたが、オート・トレーリングストップが機能して +1.69% の純利益を確実にロックできました。"
+    },
+    {
+      "symbol": "RAY",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 1.27,
+      "exit_price": 1.25,
+      "invested_usdc": 6.0181,
+      "net_pnl_usdc": -0.1096,
+      "net_pnl_pct": -1.82,
+      "exit_reason": "🛡️ 損切りストップ発動 (-1.57% / SL=$1.2520)",
+      "closed_at": "2026-12-04 11:00:49",
+      "max_favorable_pct": 0.79,
+      "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.79% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-1.82%)により1,000円資金の致命傷を完全に防ぎました。"
     }
   ]
 }
