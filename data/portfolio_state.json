@@ -1,7 +1,7 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 6.1035,
+  "available_usdc": 0.3052,
   "daily_start_equity_usdc": 6.3348,
   "current_date": "2026-12-04",
   "consecutive_losses": 0,
@@ -9,7 +9,22 @@
   "total_trades": 39,
   "winning_trades": 12,
   "total_net_pnl_usdc": -0.6965,
-  "open_positions": {},
+  "open_positions": {
+    "SOL": {
+      "symbol": "SOL",
+      "mint_address": "So11111111111111111111111111111111111111112",
+      "strategy_name": "Oversold_Mean_Reversion",
+      "entry_price": 62.45,
+      "highest_price": 62.45,
+      "stop_loss_price": 61.613452376902494,
+      "take_profit_price": 64.229825,
+      "invested_usdc": 5.7983,
+      "token_amount": 0.09273101881505204,
+      "opened_at": "2026-12-04 19:01:07",
+      "opened_at_ts": 1796410867.307218,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "RAY",
