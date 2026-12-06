@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.55,
+  "available_usdc": 10.8243,
   "daily_start_equity_usdc": 6.0084,
   "current_date": "2026-12-06",
-  "consecutive_losses": 1,
+  "consecutive_losses": 2,
   "cooldown_until_ts": 1796278951.2708168,
-  "total_trades": 45,
+  "total_trades": 46,
   "winning_trades": 15,
-  "total_net_pnl_usdc": 4.2,
-  "open_positions": {
-    "SOL": {
-      "symbol": "SOL",
-      "mint_address": "So11111111111111111111111111111111111111112",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 62.11109041318151,
-      "highest_price": 62.32,
-      "stop_loss_price": 61.33470178301674,
-      "take_profit_price": 64.47131184888241,
-      "invested_usdc": 10.45,
-      "token_amount": 0.16803661681948226,
-      "opened_at": "2026-12-06 20:56:35",
-      "opened_at_ts": 1796590595.810743,
-      "trailing_active": false
-    }
-  },
+  "total_net_pnl_usdc": 4.0243,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -610,6 +595,19 @@
       "closed_at": "2026-12-06 18:08:17",
       "max_favorable_pct": 2.11,
       "analysis_comment": "【敗因・改善分析】エントリー後に一時 +2.11% の含み益まで伸びましたが、利確ライン手前で買い圧力が失速して反落しました。急な相場反転でも損失を -0.84% に抑えて撤退完了しています。"
+    },
+    {
+      "symbol": "SOL",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 62.11109041318151,
+      "exit_price": 61.22,
+      "invested_usdc": 10.45,
+      "net_pnl_usdc": -0.1757,
+      "net_pnl_pct": -1.68,
+      "exit_reason": "🛡️ 損切りストップ発動 (-1.43% / SL=$61.3347)",
+      "closed_at": "2026-12-06 22:01:40",
+      "max_favorable_pct": 0.34,
+      "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.34% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-1.68%)により1,000円資金の致命傷を完全に防ぎました。"
     }
   ]
 }
