@@ -1,7 +1,7 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 10.911,
+  "available_usdc": 0.5456,
   "daily_start_equity_usdc": 6.0084,
   "current_date": "2026-12-06",
   "consecutive_losses": 0,
@@ -9,7 +9,22 @@
   "total_trades": 43,
   "winning_trades": 14,
   "total_net_pnl_usdc": 4.111,
-  "open_positions": {},
+  "open_positions": {
+    "JUP": {
+      "symbol": "JUP",
+      "mint_address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 0.21208257466447247,
+      "highest_price": 0.21208257466447247,
+      "stop_loss_price": 0.20888354736534032,
+      "take_profit_price": 0.22014171250172243,
+      "invested_usdc": 10.3654,
+      "token_amount": 48.813266560811016,
+      "opened_at": "2026-12-06 14:54:02",
+      "opened_at_ts": 1796568842.0114853,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "RAY",
