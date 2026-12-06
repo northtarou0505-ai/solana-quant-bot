@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.5319,
+  "available_usdc": 10.911,
   "daily_start_equity_usdc": 6.0084,
   "current_date": "2026-12-06",
-  "consecutive_losses": 1,
+  "consecutive_losses": 0,
   "cooldown_until_ts": 1796278951.2708168,
-  "total_trades": 42,
-  "winning_trades": 13,
-  "total_net_pnl_usdc": 3.8389,
-  "open_positions": {
-    "JUP": {
-      "symbol": "JUP",
-      "mint_address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 0.19543650395743475,
-      "highest_price": 0.2024799054212198,
-      "stop_loss_price": 0.2013662659414031,
-      "take_profit_price": 0.20286309110781728,
-      "invested_usdc": 10.107,
-      "token_amount": 51.6503623713946,
-      "opened_at": "2026-12-06 09:41:03",
-      "opened_at_ts": 1796550063.1237504,
-      "trailing_active": true
-    }
-  },
+  "total_trades": 43,
+  "winning_trades": 14,
+  "total_net_pnl_usdc": 4.111,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -571,6 +556,19 @@
       "closed_at": "2026-12-06 09:37:57",
       "max_favorable_pct": 0.54,
       "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.54% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-0.58%)により1,000円資金の致命傷を完全に防ぎました。"
+    },
+    {
+      "symbol": "JUP",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 0.19543650395743475,
+      "exit_price": 0.2012,
+      "invested_usdc": 10.107,
+      "net_pnl_usdc": 0.2721,
+      "net_pnl_pct": 2.69,
+      "exit_reason": "🔒 トレーリングストップ決済 (+2.95% / TrailSL=$0.2014)",
+      "closed_at": "2026-12-06 10:32:03",
+      "max_favorable_pct": 3.6,
+      "analysis_comment": "【勝因分析】一時 +3.60% まで上昇した後に反落しましたが、オート・トレーリングストップが機能して +2.69% の純利益を確実にロックできました。"
     }
   ]
 }
