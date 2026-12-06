@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.5349,
+  "available_usdc": 10.6389,
   "daily_start_equity_usdc": 6.0084,
   "current_date": "2026-12-06",
-  "consecutive_losses": 0,
+  "consecutive_losses": 1,
   "cooldown_until_ts": 1796278951.2708168,
-  "total_trades": 41,
+  "total_trades": 42,
   "winning_trades": 13,
-  "total_net_pnl_usdc": 3.8983,
-  "open_positions": {
-    "JUP": {
-      "symbol": "JUP",
-      "mint_address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 0.19475336234991852,
-      "highest_price": 0.19579562894475314,
-      "stop_loss_price": 0.19231894532054455,
-      "take_profit_price": 0.20215399011921542,
-      "invested_usdc": 10.1634,
-      "token_amount": 52.12077279447415,
-      "opened_at": "2026-12-06 06:27:25",
-      "opened_at_ts": 1796538445.6534889,
-      "trailing_active": false
-    }
-  },
+  "total_net_pnl_usdc": 3.8389,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -558,6 +543,19 @@
       "closed_at": "2026-12-06 05:39:47",
       "max_favorable_pct": 82.62,
       "analysis_comment": "【勝因分析】Trend_Breakout_Followのエントリー後、強いモメンタムが継続して保有約160分で目標利確ラインへ到達（最大含み益 +82.62%）。トレンドと出来高が噛み合った理想的な勝ちトレードです。"
+    },
+    {
+      "symbol": "JUP",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 0.19475336234991852,
+      "exit_price": 0.1941,
+      "invested_usdc": 10.1634,
+      "net_pnl_usdc": -0.0594,
+      "net_pnl_pct": -0.58,
+      "exit_reason": "⏱️ 早期モメンタム失速撤退 (保有3.2時間・傷が浅いうちに資金解放 -0.34%)",
+      "closed_at": "2026-12-06 09:37:57",
+      "max_favorable_pct": 0.54,
+      "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.54% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-0.58%)により1,000円資金の致命傷を完全に防ぎました。"
     }
   ]
 }
