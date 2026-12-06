@@ -379,11 +379,13 @@ class SolanaQuantBot:
 
         any_closed = False
         for sym in open_symbols:
-            cur_price = self.market_client.fetch_spot_price_fast(sym)
+            pos = self.risk_manager.state.open_positions[sym]
+            # 基準価格(highest_price/entry_price)を渡して±12%超の異常スパイク誤データを自動クロスチェック
+            ref_price = max(pos.entry_price, pos.highest_price)
+            cur_price = self.market_client.fetch_spot_price_fast(sym, reference_price=ref_price)
             if not cur_price:
                 continue
 
-            pos = self.risk_manager.state.open_positions[sym]
             pnl_pct = ((cur_price - pos.entry_price) / pos.entry_price) * 100.0
             should_exit, exit_reason = self.risk_manager.check_exit_conditions(sym, cur_price)
             print(
@@ -423,8 +425,11 @@ class SolanaQuantBot:
             snap = snapshots.get(sym)
             recent_high = cur_price
             if snap and snap.candles_5m:
+                # 異常な外れ値ヒゲ（現在価格より+12%以上飛び抜けた1本ヒゲ）はトレーリング誤作動防止のため除外
                 highs_after_entry = [
-                    c.high for c in snap.candles_5m if c.timestamp >= int(pos.opened_at_ts)
+                    c.high for c in snap.candles_5m
+                    if c.timestamp >= int(pos.opened_at_ts)
+                    and c.high <= cur_price * 1.12
                 ]
                 if highs_after_entry:
                     recent_high = max(cur_price, max(highs_after_entry))

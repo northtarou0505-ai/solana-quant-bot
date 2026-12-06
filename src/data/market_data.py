@@ -80,31 +80,98 @@ class SolanaMarketDataClient:
                 time.sleep(1.0 * (attempt + 1))
         return None
 
-    def fetch_spot_price_fast(self, symbol: str) -> Optional[float]:
+    def _validate_price_against_sources(
+        self,
+        symbol: str,
+        primary_price: float,
+        secondary_price: Optional[float],
+        reference_price: Optional[float] = None,
+        max_jump_pct: float = 12.0,
+    ) -> Optional[float]:
         """
-        ポジション保有中の45秒高速監視用に、対象銘柄の精密価格(USD)を1リクエストで軽量取得する。
-        DexScreenerの小数点2桁丸め誤差を防ぐため、高精度なMEXC現物価格を優先し、失敗時のみDexScreenerへフォールバックする。
+        異常スパイク値（外れ値：例 41戦目のような瞬間+82%誤データ）による誤決済を100%防ぐクロスチェック関数。
+        reference_price から max_jump_pct(12%) 以上ワープしている場合、
+        別ソース(secondary_price)と3%以内で一致しない限り異常値として棄却する。
         """
-        # 1. MEXC現物API（小数点4〜8桁の高精度・高速レスポンス）
+        if primary_price <= 0:
+            return secondary_price if (secondary_price and secondary_price > 0) else None
+
+        if reference_price and reference_price > 0:
+            jump_pct = abs(primary_price - reference_price) / reference_price * 100.0
+            if jump_pct >= max_jump_pct:
+                if secondary_price and secondary_price > 0:
+                    source_diff_pct = abs(primary_price - secondary_price) / secondary_price * 100.0
+                    if source_diff_pct <= 3.0:
+                        # 2つの独立ソースが3%以内で一致していれば本物の急騰・急落として採用
+                        return primary_price
+                    sec_jump_pct = abs(secondary_price - reference_price) / reference_price * 100.0
+                    print(
+                        f"🛡️【異常値ガード発動】{symbol} の急変価格(${primary_price:.5f}, 基準比{jump_pct:+.1f}%)が"
+                        f"別ソース(${secondary_price:.5f})と乖離({source_diff_pct:.1f}%)しているため棄却します。"
+                    )
+                    if sec_jump_pct < max_jump_pct:
+                        return secondary_price
+                    return None
+                # 二重確認ソースが取れない状態で±12%超の急変は危険なので安全スキップ
+                print(
+                    f"🛡️【異常値ガード発動】{symbol} の急変価格(${primary_price:.5f}, 基準比{jump_pct:+.1f}%)の"
+                    f"クロスチェックに失敗したため、誤決済防止のため今回の価格をスキップします。"
+                )
+                return None
+
+        return primary_price
+
+    def fetch_spot_price_fast(
+        self, symbol: str, reference_price: Optional[float] = None
+    ) -> Optional[float]:
+        """
+        ポジション保有中の45秒高速監視用に、対象銘柄の精密価格(USD)を取得する（V5.1 異常値二重確認ガード付き）。
+        高精度なMEXC現物価格を優先し、基準価格から±12%以上急変した場合は必ずDexScreenerとクロスチェックを行う。
+        """
+        mexc_price: Optional[float] = None
         spot_url = f"https://api.mexc.com/api/v3/ticker/price?symbol={symbol}USDT"
         try:
             resp = self.session.get(spot_url, timeout=5)
             if resp.status_code == 200:
                 raw_price = resp.json().get("price")
                 if raw_price is not None and float(raw_price) > 0:
-                    return float(raw_price)
+                    mexc_price = float(raw_price)
         except Exception:
             pass
 
-        # 2. フォールバック：DexScreener
-        token_cfg = SUPPORTED_TOKENS.get(symbol)
-        if not token_cfg:
-            return None
-        pair_info = self._fetch_best_solana_pair(token_cfg.mint_address)
-        if not pair_info:
-            return None
-        price_usd = float(pair_info.get("price_usd", 0.0) or 0.0)
-        return price_usd if price_usd > 0 else None
+        # MEXCが取れなかった場合、または基準価格から±12%以上ワープしている場合はDexScreenerで二重確認
+        need_dex_check = (mexc_price is None) or (
+            reference_price is not None
+            and reference_price > 0
+            and abs(mexc_price - reference_price) / reference_price * 100.0 >= 12.0
+        )
+
+        dex_price: Optional[float] = None
+        if need_dex_check:
+            token_cfg = SUPPORTED_TOKENS.get(symbol)
+            if token_cfg:
+                pair_info = self._fetch_best_solana_pair(token_cfg.mint_address)
+                if pair_info:
+                    p = float(pair_info.get("price_usd", 0.0) or 0.0)
+                    if p > 0:
+                        dex_price = p
+
+        if mexc_price is not None:
+            return self._validate_price_against_sources(
+                symbol=symbol,
+                primary_price=mexc_price,
+                secondary_price=dex_price,
+                reference_price=reference_price,
+            )
+
+        if dex_price is not None:
+            return self._validate_price_against_sources(
+                symbol=symbol,
+                primary_price=dex_price,
+                secondary_price=None,
+                reference_price=reference_price,
+            )
+        return None
 
     def fetch_market_snapshot(self, symbol: str) -> Optional[MarketSnapshot]:
         """
@@ -153,6 +220,16 @@ class SolanaMarketDataClient:
 
         # 3. MEXC パブリックAPIから先物資金調達率(Funding Rate)と現物価格乖離を取得
         mexc_fr_pct, mexc_spot_usd, cex_dex_spread_pct = self._fetch_mexc_intelligence(symbol, precise_price_usd)
+
+        # フルスキャン時の異常値クロスチェック：MEXC現物価格とDEX価格が10%以上乖離している場合は異常データとしてスキップ
+        if mexc_spot_usd > 0 and precise_price_usd > 0:
+            cross_diff_pct = abs(precise_price_usd - mexc_spot_usd) / mexc_spot_usd * 100.0
+            if cross_diff_pct >= 10.0:
+                print(
+                    f"🛡️【フルスキャン異常値ガード】{symbol} のDEX価格(${precise_price_usd:.5f})と"
+                    f"MEXC現物(${mexc_spot_usd:.5f})が {cross_diff_pct:.1f}% 乖離しているため安全のためスキップします。"
+                )
+                return None
 
         return MarketSnapshot(
             symbol=symbol,

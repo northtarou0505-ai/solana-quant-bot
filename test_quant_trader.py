@@ -14,7 +14,7 @@ from solders.hash import Hash
 from solders.keypair import Keypair
 from solders.message import MessageV0, to_bytes_versioned
 from solders.transaction import VersionedTransaction
-from src.data.market_data import Candle, MarketSnapshot
+from src.data.market_data import Candle, MarketSnapshot, SolanaMarketDataClient
 from src.execution.jupiter_executor import _format_tx_for_log
 from src.risk.risk_manager import RiskAndPortfolioManager
 from src.strategy.indicators import compute_all_indicators
@@ -308,6 +308,29 @@ def run_verification() -> None:
     alt_bear_sig = engine.evaluate_snapshot(alt_bear_dip, sol_1h_change_pct=-1.5, sol_htf_trend="HTF_BEAR")
     print(f"下落日のアルト逆張り防御: Action={alt_bear_sig.action} | 理由={alt_bear_sig.reason}")
     assert alt_bear_sig.action == "HOLD", "弱気下落日のアルト逆張りは自動ブロックすること"
+
+    print("\n=== 3.8 V5.1 異常スパイク価格（+82%誤データ相当）二重確認ガードの検証 ===")
+    md_client = SolanaMarketDataClient()
+    # ケース1: MEXC側が誤って0.3535(+82%)を返し、DexScreenerは正常な0.1942を返した場合 -> 正常価格を採用
+    guarded_price = md_client._validate_price_against_sources(
+        symbol="JUP", primary_price=0.3535, secondary_price=0.1942, reference_price=0.1935
+    )
+    print(f"異常スパイク棄却テスト: 返却価格=${guarded_price:.4f} (期待: $0.1942)")
+    assert guarded_price == 0.1942
+
+    # ケース2: 2ソースとも0.35付近で一致（3%以内）なら本物の急騰として採用
+    real_pump = md_client._validate_price_against_sources(
+        symbol="JUP", primary_price=0.3535, secondary_price=0.3510, reference_price=0.1935
+    )
+    print(f"本物急騰の二重確認テスト: 返却価格=${real_pump:.4f} (期待: $0.3535)")
+    assert real_pump == 0.3535
+
+    # ケース3: クロスチェック相手が取得できない状態で±12%超の急変なら安全スキップ(None)
+    unverified_spike = md_client._validate_price_against_sources(
+        symbol="JUP", primary_price=0.3535, secondary_price=None, reference_price=0.1935
+    )
+    print(f"未検証急変の安全スキップテスト: 返却価格={unverified_spike} (期待: None)")
+    assert unverified_spike is None
 
     print("\n=== 4. solders 0.27+ VersionedTransaction 署名ロジックの検証 ===")
     kp = Keypair()
