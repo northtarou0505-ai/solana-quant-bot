@@ -1,7 +1,7 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 6.0796,
+  "available_usdc": 0.304,
   "daily_start_equity_usdc": 5.8995,
   "current_date": "2026-12-09",
   "consecutive_losses": 0,
@@ -9,7 +9,22 @@
   "total_trades": 49,
   "winning_trades": 16,
   "total_net_pnl_usdc": -0.7204,
-  "open_positions": {},
+  "open_positions": {
+    "SOL": {
+      "symbol": "SOL",
+      "mint_address": "So11111111111111111111111111111111111111112",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 62.24640702849259,
+      "highest_price": 62.24640702849259,
+      "stop_loss_price": 61.032737670103316,
+      "take_profit_price": 64.67374574527115,
+      "invested_usdc": 5.7756,
+      "token_amount": 0.09267009575925546,
+      "opened_at": "2026-12-09 21:48:08",
+      "opened_at_ts": 1796852888.2451615,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "RAY",
