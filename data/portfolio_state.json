@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.295,
+  "available_usdc": 6.0694,
   "daily_start_equity_usdc": 5.8995,
   "current_date": "2026-12-09",
-  "consecutive_losses": 4,
+  "consecutive_losses": 0,
   "cooldown_until_ts": 1796649494.0093067,
-  "total_trades": 47,
-  "winning_trades": 14,
-  "total_net_pnl_usdc": -0.9005,
-  "open_positions": {
-    "SOL": {
-      "symbol": "SOL",
-      "mint_address": "So11111111111111111111111111111111111111112",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 60.41157665551556,
-      "highest_price": 60.64879192045799,
-      "stop_loss_price": 59.64606749119915,
-      "take_profit_price": 62.70721656842515,
-      "invested_usdc": 5.6045,
-      "token_amount": 0.0926559888830339,
-      "opened_at": "2026-12-09 07:25:14",
-      "opened_at_ts": 1796801114.773262,
-      "trailing_active": false
-    }
-  },
+  "total_trades": 48,
+  "winning_trades": 15,
+  "total_net_pnl_usdc": -0.7306,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "RAY",
@@ -636,6 +621,19 @@
       "closed_at": "2026-12-07 12:18:14",
       "max_favorable_pct": 0.04,
       "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.04% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-1.61%)により1,000円資金の致命傷を完全に防ぎました。"
+    },
+    {
+      "symbol": "SOL",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 60.41157665551556,
+      "exit_price": 62.39878431837275,
+      "invested_usdc": 5.6045,
+      "net_pnl_usdc": 0.1699,
+      "net_pnl_pct": 3.03,
+      "exit_reason": "🔒 トレーリングストップ決済 (+3.29% / TrailSL=$62.9260)",
+      "closed_at": "2026-12-09 16:26:01",
+      "max_favorable_pct": 4.74,
+      "analysis_comment": "【勝因分析】一時 +4.74% まで上昇した後に反落しましたが、オート・トレーリングストップが機能して +3.03% の純利益を確実にロックできました。"
     }
   ]
 }
