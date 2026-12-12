@@ -1,7 +1,7 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 6.874,
+  "available_usdc": 0.3437,
   "daily_start_equity_usdc": 6.874,
   "current_date": "2026-12-12",
   "consecutive_losses": 0,
@@ -9,7 +9,22 @@
   "total_trades": 2,
   "winning_trades": 1,
   "total_net_pnl_usdc": 0.074,
-  "open_positions": {},
+  "open_positions": {
+    "SOL": {
+      "symbol": "SOL",
+      "mint_address": "So11111111111111111111111111111111111111112",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 57.87335400378342,
+      "highest_price": 57.87335400378342,
+      "stop_loss_price": 57.14993707873613,
+      "take_profit_price": 60.072541455927194,
+      "invested_usdc": 6.5303,
+      "token_amount": 0.11269671919435707,
+      "opened_at": "2026-12-12 08:08:12",
+      "opened_at_ts": 1797062892.380496,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "JUP",
