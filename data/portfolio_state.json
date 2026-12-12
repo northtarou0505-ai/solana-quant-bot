@@ -15,7 +15,7 @@
       "mint_address": "So11111111111111111111111111111111111111112",
       "strategy_name": "Trend_Breakout_Follow",
       "entry_price": 57.87335400378342,
-      "highest_price": 57.87335400378342,
+      "highest_price": 57.91,
       "stop_loss_price": 57.14993707873613,
       "take_profit_price": 60.072541455927194,
       "invested_usdc": 6.5303,
