@@ -15,14 +15,14 @@
       "mint_address": "So11111111111111111111111111111111111111112",
       "strategy_name": "Oversold_Mean_Reversion",
       "entry_price": 57.2439799042987,
-      "highest_price": 57.95635194195125,
-      "stop_loss_price": 56.528430155494966,
+      "highest_price": 57.97,
+      "stop_loss_price": 57.50157781386804,
       "take_profit_price": 58.87543333157121,
       "invested_usdc": 6.6032,
       "token_amount": 0.11520767792570547,
       "opened_at": "2026-12-13 16:44:05",
       "opened_at_ts": 1797180245.3791993,
-      "trailing_active": false
+      "trailing_active": true
     }
   },
   "trade_history": [
