@@ -1,30 +1,15 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 0.3434,
+  "available_usdc": 6.9507,
   "daily_start_equity_usdc": 6.8686,
   "current_date": "2026-12-13",
   "consecutive_losses": 0,
   "cooldown_until_ts": 0.0,
-  "total_trades": 3,
-  "winning_trades": 1,
-  "total_net_pnl_usdc": 0.0686,
-  "open_positions": {
-    "SOL": {
-      "symbol": "SOL",
-      "mint_address": "So11111111111111111111111111111111111111112",
-      "strategy_name": "Trend_Breakout_Follow",
-      "entry_price": 57.43189573212775,
-      "highest_price": 58.67967604810569,
-      "stop_loss_price": 58.356937829841115,
-      "take_profit_price": 59.06870476049339,
-      "invested_usdc": 6.5252,
-      "token_amount": 0.11347428840581221,
-      "opened_at": "2026-12-13 02:07:23",
-      "opened_at_ts": 1797127643.7310066,
-      "trailing_active": true
-    }
-  },
+  "total_trades": 4,
+  "winning_trades": 2,
+  "total_net_pnl_usdc": 0.1507,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "JUP",
@@ -64,6 +49,19 @@
       "closed_at": "2026-12-12 10:38:15",
       "max_favorable_pct": 0.34,
       "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.34% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-0.08%)により1,000円資金の致命傷を完全に防ぎました。"
+    },
+    {
+      "symbol": "SOL",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 57.43189573212775,
+      "exit_price": 58.3,
+      "invested_usdc": 6.5252,
+      "net_pnl_usdc": 0.0821,
+      "net_pnl_pct": 1.26,
+      "exit_reason": "🔒 トレーリングストップ決済 (+1.51% / TrailSL=$58.3569)",
+      "closed_at": "2026-12-13 05:05:31",
+      "max_favorable_pct": 2.17,
+      "analysis_comment": "【勝因分析】一時 +2.17% まで上昇した後に反落しましたが、オート・トレーリングストップが機能して +1.26% の純利益を確実にロックできました。"
     }
   ]
 }
