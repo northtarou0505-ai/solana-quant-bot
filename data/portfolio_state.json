@@ -1,7 +1,7 @@
 {
   "mode": "PAPER",
   "initial_usdc": 6.8,
-  "available_usdc": 6.9507,
+  "available_usdc": 0.3475,
   "daily_start_equity_usdc": 6.8686,
   "current_date": "2026-12-13",
   "consecutive_losses": 0,
@@ -9,7 +9,22 @@
   "total_trades": 4,
   "winning_trades": 2,
   "total_net_pnl_usdc": 0.1507,
-  "open_positions": {},
+  "open_positions": {
+    "SOL": {
+      "symbol": "SOL",
+      "mint_address": "So11111111111111111111111111111111111111112",
+      "strategy_name": "Oversold_Mean_Reversion",
+      "entry_price": 57.2439799042987,
+      "highest_price": 57.2439799042987,
+      "stop_loss_price": 56.528430155494966,
+      "take_profit_price": 58.87543333157121,
+      "invested_usdc": 6.6032,
+      "token_amount": 0.11520767792570547,
+      "opened_at": "2026-12-13 16:44:05",
+      "opened_at_ts": 1797180245.3791993,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "JUP",
