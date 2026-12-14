@@ -15,7 +15,7 @@ from solders.keypair import Keypair
 from solders.message import MessageV0, to_bytes_versioned
 from solders.transaction import VersionedTransaction
 from src.data.market_data import Candle, MarketSnapshot, SolanaMarketDataClient
-from src.execution.jupiter_executor import _format_tx_for_log
+from src.execution.jupiter_executor import JupiterSwapExecutor, _format_tx_for_log
 from src.risk.risk_manager import RiskAndPortfolioManager
 from src.strategy.indicators import compute_all_indicators
 from src.strategy.signal_engine import QuantSignalEngine
@@ -331,6 +331,24 @@ def run_verification() -> None:
     )
     print(f"未検証急変の安全スキップテスト: 返却価格={unverified_spike} (期待: None)")
     assert unverified_spike is None
+
+    print("\n=== 3.9 V5.2 LIVE本番用 Jupiter v1 API ＆ オンチェーン残高同期の検証 ===")
+    jup_exec = JupiterSwapExecutor(mode="PAPER")
+    print(f"Jupiter Quote URL: {jup_exec.quote_url}")
+    assert "swap/v1/quote" in jup_exec.quote_url and "quote-api.jup.ag" not in jup_exec.quote_url
+
+    live_test_file = "data/test_live_state.json"
+    if os.path.exists(live_test_file):
+        os.remove(live_test_file)
+    live_rm = RiskAndPortfolioManager(state_file_path=live_test_file)
+    live_rm.sync_live_usdc_balance(7.25)
+    print(
+        f"LIVE実残高同期テスト: mode={live_rm.state.mode}, "
+        f"initial=${live_rm.state.initial_usdc:.2f}, available=${live_rm.state.available_usdc:.2f}"
+    )
+    assert live_rm.state.mode == "LIVE" and live_rm.state.initial_usdc == 7.25 and live_rm.state.available_usdc == 7.25
+    if os.path.exists(live_test_file):
+        os.remove(live_test_file)
 
     print("\n=== 4. solders 0.27+ VersionedTransaction 署名ロジックの検証 ===")
     kp = Keypair()

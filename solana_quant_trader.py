@@ -25,7 +25,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from config.settings import SETTINGS
 from src.data.market_data import MarketSnapshot, SolanaMarketDataClient
 from src.execution.jupiter_executor import JupiterSwapExecutor
-from src.risk.risk_manager import RiskAndPortfolioManager
+from src.risk.risk_manager import DEFAULT_STATE_FILE, LIVE_STATE_FILE, RiskAndPortfolioManager
 from src.strategy.indicators import compute_all_indicators
 from src.strategy.signal_engine import QuantSignalEngine, TradeSignal
 
@@ -202,11 +202,13 @@ def sync_portfolio_state_to_git() -> None:
             cwd=str(PROJECT_ROOT),
             check=False,
         )
-        subprocess.run(
-            ["git", "add", "data/portfolio_state.json"],
-            cwd=str(PROJECT_ROOT),
-            check=False,
-        )
+        for rel_state in ("data/portfolio_state.json", "data/live_portfolio_state.json"):
+            if (PROJECT_ROOT / rel_state).exists():
+                subprocess.run(
+                    ["git", "add", rel_state],
+                    cwd=str(PROJECT_ROOT),
+                    check=False,
+                )
         diff_res = subprocess.run(
             ["git", "diff", "--staged", "--quiet"],
             cwd=str(PROJECT_ROOT),
@@ -238,13 +240,26 @@ class SolanaQuantBot:
 
     def __init__(self, mode: str = SETTINGS.trading_mode):
         """各モジュール（データ取得、シグナル判定、リスク管理、執行エンジン）を初期化する。"""
-        self.mode = mode.upper()
+        self.mode = (mode or "PAPER").strip().upper()
+        state_file = LIVE_STATE_FILE if self.mode == "LIVE" else DEFAULT_STATE_FILE
         self.market_client = SolanaMarketDataClient()
         self.signal_engine = QuantSignalEngine()
-        self.risk_manager = RiskAndPortfolioManager()
+        self.risk_manager = RiskAndPortfolioManager(state_file_path=state_file)
         self.executor = JupiterSwapExecutor(mode=self.mode)
         # 同じ微妙銘柄で何度も連続質問しないためのクールダウン記録（銘柄 -> 最終質問時刻）
         self.last_asked_by_symbol: Dict[str, float] = {}
+        self._sync_live_wallet_if_needed()
+
+    def _sync_live_wallet_if_needed(self) -> None:
+        """LIVEモード時のみ、Phantomサブウォレットの実際のオンチェーンUSDC残高を同期する。"""
+        if self.mode != "LIVE":
+            return
+        try:
+            actual_usdc = self.executor.get_wallet_usdc_balance()
+            self.risk_manager.sync_live_usdc_balance(actual_usdc)
+            print(f"🔗 【LIVEオンチェーン同期】実ウォレットUSDC残高: ${actual_usdc:.4f} USDC")
+        except Exception as exc:
+            print(f"【LIVE残高同期警告】ウォレット残高の取得に失敗しました: {exc}")
 
     def print_status_dashboard(self, latest_prices: Dict[str, float] | None = None) -> None:
         """現在の資産状況・勝率・保有ポジションを見やすく表示する。"""
@@ -406,6 +421,9 @@ class SolanaQuantBot:
         """
         snapshots: Dict[str, MarketSnapshot] = {}
         latest_prices: Dict[str, float] = {}
+
+        # LIVEモード時は毎サイクル実ウォレットのUSDC残高を同期
+        self._sync_live_wallet_if_needed()
 
         print(f"\n🔍 [{datetime.now().strftime('%H:%M:%S')}] 主要銘柄のオンチェーン市場データをスキャン中...")
         for symbol in SETTINGS.target_symbols:
@@ -688,7 +706,16 @@ def main() -> None:
         default=30,
         help="--cloud-loop 時のTelegram定期診断レポート送信間隔（分、デフォルト30分）",
     )
+    parser.add_argument(
+        "--check-live",
+        action="store_true",
+        help="お金を使わずにLIVE本番稼働の事前診断（秘密鍵・SOLガス代・USDC残高・Jupiter v1疎通）を実行する",
+    )
     args = parser.parse_args()
+
+    if args.check_live:
+        ok = JupiterSwapExecutor(mode="LIVE").run_live_preflight_check()
+        sys.exit(0 if ok else 1)
 
     bot = SolanaQuantBot(mode=args.mode.upper())
     if args.status:

@@ -17,6 +17,7 @@ from config.settings import SETTINGS
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_STATE_FILE = str(PROJECT_ROOT / "data" / "portfolio_state.json")
+LIVE_STATE_FILE = str(PROJECT_ROOT / "data" / "live_portfolio_state.json")
 
 
 @dataclass
@@ -155,6 +156,20 @@ class RiskAndPortfolioManager:
             self.state.current_date = today_str
             self.state.daily_start_equity_usdc = self.get_total_equity_usdc()
             self._save_state()
+
+    def sync_live_usdc_balance(self, actual_usdc: float) -> None:
+        """
+        LIVEモード専用：オンチェーンの実USDC残高とローカル状態を自動同期する。
+        初回起動（0戦かつ保有ポジションなし）の場合は、実際の入金額を initial_usdc に設定する。
+        """
+        if actual_usdc < 0:
+            return
+        self.state.mode = "LIVE"
+        self.state.available_usdc = round(actual_usdc, 4)
+        if self.state.total_trades == 0 and not self.state.open_positions and actual_usdc > 0:
+            self.state.initial_usdc = round(actual_usdc, 4)
+            self.state.daily_start_equity_usdc = round(actual_usdc, 4)
+        self._save_state()
 
     def get_total_equity_usdc(self, latest_prices: Optional[Dict[str, float]] = None) -> float:
         """現金(USDC)と保有ポジション評価額の合計（総資産額）を算出する。"""
