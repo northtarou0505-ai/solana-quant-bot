@@ -1,8 +1,8 @@
 {
   "mode": "LIVE",
-  "initial_usdc": 6.8,
-  "available_usdc": 6.8,
-  "daily_start_equity_usdc": 6.8,
+  "initial_usdc": 1.5164,
+  "available_usdc": 1.5164,
+  "daily_start_equity_usdc": 1.5164,
   "current_date": "2026-12-14",
   "consecutive_losses": 0,
   "cooldown_until_ts": 0.0,
