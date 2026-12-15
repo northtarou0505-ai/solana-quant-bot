@@ -1,29 +1,28 @@
 {
   "mode": "LIVE",
   "initial_usdc": 10.0826,
-  "available_usdc": 0.5041,
+  "available_usdc": 10.1343,
   "daily_start_equity_usdc": 10.063628122807993,
   "current_date": "2026-12-15",
   "consecutive_losses": 0,
   "cooldown_until_ts": 0.0,
-  "total_trades": 0,
-  "winning_trades": 0,
-  "total_net_pnl_usdc": 0.0,
-  "open_positions": {
-    "SOL": {
+  "total_trades": 1,
+  "winning_trades": 1,
+  "total_net_pnl_usdc": 0.0517,
+  "open_positions": {},
+  "trade_history": [
+    {
       "symbol": "SOL",
-      "mint_address": "So11111111111111111111111111111111111111112",
       "strategy_name": "Oversold_Mean_Reversion",
       "entry_price": 55.01246075217033,
-      "highest_price": 55.990909235025896,
-      "stop_loss_price": 55.535079129315946,
-      "take_profit_price": 56.58031588360718,
+      "exit_price": 55.51,
       "invested_usdc": 9.5785,
-      "token_amount": 0.173770233,
-      "opened_at": "2026-12-14 22:51:58",
-      "opened_at_ts": 1797288718.8293767,
-      "trailing_active": true
+      "net_pnl_usdc": 0.0517,
+      "net_pnl_pct": 0.54,
+      "exit_reason": "🔒 トレーリングストップ決済 (+0.90% / TrailSL=$55.5351)",
+      "closed_at": "2026-12-15 01:34:11",
+      "max_favorable_pct": 1.78,
+      "analysis_comment": "【勝因分析】一時 +1.78% まで上昇した後に反落しましたが、オート・トレーリングストップが機能して +0.54% の純利益を確実にロックできました。"
     }
-  },
-  "trade_history": []
+  ]
 }
