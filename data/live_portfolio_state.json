@@ -1,7 +1,7 @@
 {
   "mode": "LIVE",
   "initial_usdc": 10.0826,
-  "available_usdc": 9.9737,
+  "available_usdc": 0.4987,
   "daily_start_equity_usdc": 10.1336,
   "current_date": "2026-12-16",
   "consecutive_losses": 1,
@@ -9,7 +9,22 @@
   "total_trades": 2,
   "winning_trades": 1,
   "total_net_pnl_usdc": -0.1082,
-  "open_positions": {},
+  "open_positions": {
+    "SOL": {
+      "symbol": "SOL",
+      "mint_address": "So11111111111111111111111111111111111111112",
+      "strategy_name": "Oversold_Mean_Reversion",
+      "entry_price": 54.97635724273178,
+      "highest_price": 54.97635724273178,
+      "stop_loss_price": 54.289152777197636,
+      "take_profit_price": 56.54318342414963,
+      "invested_usdc": 9.475,
+      "token_amount": 0.17199,
+      "opened_at": "2026-12-16 09:23:16",
+      "opened_at_ts": 1797412996.0726714,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "SOL",
