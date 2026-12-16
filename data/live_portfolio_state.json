@@ -1,30 +1,15 @@
 {
   "mode": "LIVE",
   "initial_usdc": 10.0826,
-  "available_usdc": 0.4987,
+  "available_usdc": 9.844,
   "daily_start_equity_usdc": 10.1336,
   "current_date": "2026-12-16",
-  "consecutive_losses": 1,
+  "consecutive_losses": 2,
   "cooldown_until_ts": 0.0,
-  "total_trades": 2,
+  "total_trades": 3,
   "winning_trades": 1,
-  "total_net_pnl_usdc": -0.1082,
-  "open_positions": {
-    "SOL": {
-      "symbol": "SOL",
-      "mint_address": "So11111111111111111111111111111111111111112",
-      "strategy_name": "Oversold_Mean_Reversion",
-      "entry_price": 54.97635724273178,
-      "highest_price": 55.5213172260424,
-      "stop_loss_price": 54.289152777197636,
-      "take_profit_price": 56.54318342414963,
-      "invested_usdc": 9.475,
-      "token_amount": 0.17199,
-      "opened_at": "2026-12-16 09:23:16",
-      "opened_at_ts": 1797412996.0726714,
-      "trailing_active": false
-    }
-  },
+  "total_net_pnl_usdc": -0.2379,
+  "open_positions": {},
   "trade_history": [
     {
       "symbol": "SOL",
@@ -51,6 +36,19 @@
       "closed_at": "2026-12-16 09:20:07",
       "max_favorable_pct": 0.9,
       "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.90% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-1.66%)により1,000円資金の致命傷を完全に防ぎました。"
+    },
+    {
+      "symbol": "SOL",
+      "strategy_name": "Oversold_Mean_Reversion",
+      "entry_price": 54.97635724273178,
+      "exit_price": 54.28870199565575,
+      "invested_usdc": 9.475,
+      "net_pnl_usdc": -0.1297,
+      "net_pnl_pct": -1.37,
+      "exit_reason": "🛡️ 損切りストップ発動 (-1.25% / SL=$54.2892)",
+      "closed_at": "2026-12-16 14:24:55",
+      "max_favorable_pct": 0.99,
+      "analysis_comment": "【敗因・防御分析】エントリー直後から買いが続かず（最大含み益 +0.99% 止まり）、上位足の売り圧力に押されるダマシ波形となりましたが、厳格な損切りルール(-1.37%)により1,000円資金の致命傷を完全に防ぎました。"
     }
   ]
 }
