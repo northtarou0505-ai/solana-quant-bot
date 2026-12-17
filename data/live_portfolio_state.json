@@ -1,7 +1,7 @@
 {
   "mode": "LIVE",
   "initial_usdc": 10.0826,
-  "available_usdc": 9.844,
+  "available_usdc": 0.4922,
   "daily_start_equity_usdc": 9.844,
   "current_date": "2026-12-17",
   "consecutive_losses": 2,
@@ -9,7 +9,22 @@
   "total_trades": 3,
   "winning_trades": 1,
   "total_net_pnl_usdc": -0.2379,
-  "open_positions": {},
+  "open_positions": {
+    "SOL": {
+      "symbol": "SOL",
+      "mint_address": "So11111111111111111111111111111111111111112",
+      "strategy_name": "Trend_Breakout_Follow",
+      "entry_price": 54.619310825336356,
+      "highest_price": 54.619310825336356,
+      "stop_loss_price": 53.93656944001965,
+      "take_profit_price": 56.17596118385844,
+      "invested_usdc": 9.3518,
+      "token_amount": 0.171109617,
+      "opened_at": "2026-12-17 01:02:46",
+      "opened_at_ts": 1797469366.8950155,
+      "trailing_active": false
+    }
+  },
   "trade_history": [
     {
       "symbol": "SOL",
